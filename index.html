@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carrera Rundenzähler</title>
+<meta name="claude:search" content="Rundenzähler für die Carrera-Bahn mit der Handykamera. Im Hauptmenü wählst du Time Trial, Rennen, Zeitrennen, Elimination oder Konstanz und wirst Schritt für Schritt bis zum Countdown geführt. Große Anzeigetafel mit Sprachansage, auch Lap Timer genannt.">
+<style>
+:root{--bg:#eeeeeb;--fg:#141414;--mut:#66665f;--card:#fff;--line:#dcdcd6;--acc:#e8620c;--l0:#e8620c;--l1:#1f6fd1;--good:#0b7a3b;--bad:#b3201b}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0f10;--fg:#f2f2f0;--mut:#98988f;--card:#1a1b1d;--line:#2e2f33;--acc:#ff7a1f;--l0:#ff7a1f;--l1:#5aa2ff}}
+:root[data-theme="dark"]{--bg:#0e0f10;--fg:#f2f2f0;--mut:#98988f;--card:#1a1b1d;--line:#2e2f33;--acc:#ff7a1f;--l0:#ff7a1f;--l1:#5aa2ff}
+:root[data-theme="light"]{--bg:#eeeeeb;--fg:#141414;--mut:#66665f;--card:#fff;--line:#dcdcd6;--acc:#e8620c;--l0:#e8620c;--l1:#1f6fd1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}
+[hidden]{display:none!important}
+button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 15px system-ui,sans-serif;padding:0 12px}
+button:disabled{opacity:.45}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-size:20px;min-height:60px}
+button.on{outline:2px solid var(--acc)}
+small{color:var(--mut);display:block;font-size:12px}
+.row{display:flex;gap:8px}.row>button{flex:1;min-width:0}
+#home,#flow{max-width:900px;margin:0 auto;padding:12px}
+#home{display:grid;gap:10px;max-width:560px}
+.head{display:flex;gap:8px;align-items:center}
+.head h1{flex:1;margin:0;font-size:20px;line-height:1.2}
+.icon{flex:0 0 48px;display:grid;place-items:center;padding:0}
+.mode{text-align:left;padding:14px 16px;min-height:72px;border-left:6px solid var(--acc)}
+.mode b{display:block;font-size:19px}.mode span{display:block;color:var(--mut);font-weight:400;font-size:14px}
+#flow{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
+#flow>.head{grid-column:1/-1}
+#side{display:grid;gap:10px;align-content:start;grid-template-columns:minmax(0,1fr)}
+#instr{font-size:22px;font-weight:700;line-height:1.25;white-space:pre-line}
+@media (orientation:landscape) and (min-width:640px){
+  #flow:not(.nostage){grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+}
+#stage{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;touch-action:none;margin:0 auto;width:100%;align-self:start}
+video,#ov{position:absolute;inset:0;width:100%;height:100%}
+#msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ddd;pointer-events:none}
+/* bleibt gerendert, damit die Kamera weiter Bilder liefert */
+#stage.tiny{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;border-radius:0}
+.panel,#settings{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:12px}
+.stepper{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stepper button{width:64px;font-size:26px}
+.stepper div{text-align:center}.stepper b{font-size:32px;line-height:1.1}
+label{display:grid;gap:2px}input[type=range]{width:100%;accent-color:var(--acc)}
+.meter{margin-top:4px;height:10px;background:var(--line);border-radius:5px;position:relative;overflow:hidden}
+.fill{height:100%;width:0;background:var(--l0)}#m1 .fill{background:var(--l1)}
+.mark{position:absolute;top:0;bottom:0;width:3px;background:var(--fg)}
+.load{height:18px;border-radius:9px;background:#8884;overflow:hidden}
+.load i{display:block;height:100%;width:0;background:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--l0);border-radius:14px;padding:10px 12px}
+.card.l1{border-left-color:var(--l1)}
+.card b{display:block;font-size:40px;line-height:1.1;font-variant-numeric:tabular-nums}
+.card.up{background:var(--good);border-color:var(--good);color:#fff}
+.card.down{background:var(--bad);border-color:var(--bad);color:#fff}
+.card.up small,.card.down small{color:#fff}
+#tables{display:flex;gap:12px;align-items:flex-start}
+table{flex:1;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td{padding:6px 4px;border-bottom:1px solid var(--line)}td:last-child{text-align:right}
+tr.best td{color:var(--good);font-weight:700}
+#board{position:fixed;inset:0;z-index:10;background:#000;color:#fff;display:flex;flex-direction:column;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+#bTime{text-align:center;font-weight:800;font-size:min(20vw,14vh);line-height:1;font-variant-numeric:tabular-nums}
+#bMsg{text-align:center;font-weight:800;font-size:min(6.5vw,5.5vh);white-space:pre-line;line-height:1.15;color:#ffd23f}
+#bWin{text-align:center;font-weight:900;line-height:1.05;color:#ffd23f;white-space:pre-line}
+.pane em{align-self:stretch;margin-bottom:auto;text-align:center;font-style:normal;font-weight:900;font-size:min(10vw,7vh);line-height:1.3;background:#ff7a1f;color:#000}
+.pane.l1 em{background:#5aa2ff}
+.pane::after{content:"";margin-top:auto}
+.pane:has(em[hidden])::after{display:none}
+.pane em[hidden]+small{margin-top:0}
+#bMid{flex:1;min-height:0;position:relative;display:flex}
+#panes{flex:1;display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+@media (orientation:landscape){#panes{flex-direction:row}#bTime{font-size:min(10vw,14vh)}}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;border-radius:6px;background:#111}
+.pane small{font-size:min(5vw,4.5vh);color:#ff7a1f;font-weight:700;text-align:center;line-height:1.2}
+.pane.l1 small{color:#5aa2ff}
+.pane b,.pane span{line-height:.95;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:800}
+.pane span{opacity:.85}
+.pane.up{background:#0b7a3b}.pane.down{background:#b3201b}
+.pane.up small,.pane.down small{color:#fff}
+#count{position:absolute;inset:0;background:#000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;white-space:pre-line;line-height:1.1}
+#bBar{display:flex;gap:8px}
+#bBar button{flex:1;min-width:0;min-height:max(64px,10vh);border-radius:4px;background:#ffffff1f;border:2px solid #ffffff80;color:#fff;font-size:20px}
+@media (orientation:landscape){#bBar button{min-height:56px}}
+</style>
+</head>
+<body>
+<main id="home">
+  <div class="head"><h1>Carrera Rundenzähler<small>Wähle einen Modus</small></h1><button class="icon gear" aria-label="Einstellungen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
+  <button class="mode" data-mode="tt"><b>Time Trial</b><span>Freies Fahren auf Bestzeit.</span></button>
+  <button class="mode" data-mode="race"><b>Rennen</b><span>Feste Rundenzahl, die kleinere Gesamtzeit gewinnt.</span></button>
+  <button class="mode" data-mode="time"><b>Zeitrennen</b><span>Feste Zeit, mehr Runden gewinnt.</span></button>
+  <button class="mode" data-mode="elim"><b>Elimination</b><span>Zu zweit: Wer den Block zuerst voll hat, nimmt dem anderen ein Leben. Rückstand bleibt.</span></button>
+  <button class="mode" data-mode="konst"><b>Konstanz</b><span>Triff die Zielzeit, die kleinste Abweichung gewinnt.</span></button>
+</main>
+
+<main id="flow" hidden>
+  <div class="head"><button id="back">Zurück</button><h1><span id="title"></span><small id="stepNo"></small></h1><button class="icon gear" aria-label="Einstellungen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
+  <div id="stage">
+    <video id="v" playsinline muted></video>
+    <canvas id="ov"></canvas>
+    <div id="msg"></div>
+  </div>
+  <div id="side">
+    <div id="instr"></div>
+    <div class="panel" id="params">
+      <div class="row" id="lanes"><button data-two="0">1 Auto</button><button data-two="1">2 Autos</button></div>
+      <div class="stepper" id="st-rounds"><button data-k="rounds" data-d="-1" aria-label="Runden weniger">−</button><div><b id="v-rounds"></b><small>Runden</small></div><button data-k="rounds" data-d="1" aria-label="Runden mehr">+</button></div><div class="stepper" id="st-dur"><button data-k="dur" data-d="-1" aria-label="Minuten weniger">−</button><div><b id="v-dur"></b><small>Minuten</small></div><button data-k="dur" data-d="1" aria-label="Minuten mehr">+</button></div><div class="stepper" id="st-block"><button data-k="block" data-d="-1" aria-label="Runden pro Block weniger">−</button><div><b id="v-block"></b><small>Runden pro Block</small></div><button data-k="block" data-d="1" aria-label="Runden pro Block mehr">+</button></div><div class="stepper" id="st-lives"><button data-k="lives" data-d="-1" aria-label="Leben weniger">−</button><div><b id="v-lives"></b><small>Leben</small></div><button data-k="lives" data-d="1" aria-label="Leben mehr">+</button></div><div class="stepper" id="st-target"><button data-k="target" data-d="-1" aria-label="Zielzeit in Sekunden weniger">−</button><div><b id="v-target"></b><small>Zielzeit in Sekunden</small></div><button data-k="target" data-d="1" aria-label="Zielzeit in Sekunden mehr">+</button></div><div class="stepper" id="st-krounds"><button data-k="krounds" data-d="-1" aria-label="Gewertete Runden weniger">−</button><div><b id="v-krounds"></b><small>Gewertete Runden</small></div><button data-k="krounds" data-d="1" aria-label="Gewertete Runden mehr">+</button></div>
+    </div>
+    <div class="row" id="pick"><button id="sel0">Box links</button><button id="sel1">Box rechts</button></div>
+    <div id="cards" class="row"><div class="card l0"><small></small><b></b><small></small></div><div class="card l1"><small></small><b></b><small></small></div></div>
+    <div class="load" hidden><i></i></div>
+    <button id="go" class="primary"></button>
+    <button id="learn">Farbe des Autos antippen</button>
+    <div class="row" id="runRow"><button id="showBoard">Großanzeige</button><button id="cam"></button></div>
+    <div id="settings">
+      <div class="row"><button id="say"></button><button id="camPower"></button></div>
+      <div>
+        <small id="stat">Farbe in der Box (Strich = Auslöseschwelle)</small>
+        <div class="meter"><div class="fill"></div><div class="mark"></div></div>
+        <div class="meter" id="m1"><div class="fill"></div><div class="mark"></div></div>
+      </div>
+      <label><small>Auslöseschwelle: <span id="thrV"></span> % der Box</small><input id="thr" type="range" min="0.5" max="30" step="0.5"></label>
+      <label><small>Farbtoleranz: ±<span id="tolV"></span>°</small><input id="tol" type="range" min="6" max="35" step="1"></label>
+      <label><small>Mindest-Rundenzeit (Sperre): <span id="minV"></span> s</small><input id="min" type="range" min="0.5" max="15" step="0.5"></label>
+      <label><small>Fehlstart-Strafe (Rennen, Time Trial, Konstanz): <span id="penV"></span> s</small><input id="pen" type="range" min="0" max="10" step="0.5"></label>
+      <label><small>Lautstärke: <span id="volV"></span> % (Stimme ist bei 100 % am Maximum, darüber werden nur die Pieptöne lauter)</small><input id="vol" type="range" min="0" max="300" step="10"></label>
+      <button id="test">Test-Ansage</button>
+      <button id="reset">Gespeicherte Time-Trial-Zeiten löschen</button>
+    </div>
+    <div id="tables"><table><tbody></tbody></table><table><tbody></tbody></table></div>
+  </div>
+</main>
+
+<div id="board" hidden>
+  <div id="bTime" hidden></div>
+  <div id="bWin" hidden></div>
+  <div id="bMsg"></div>
+  <div id="bMid">
+    <div id="panes"><div class="pane l0"><em>LINKS</em><small></small><b></b><span></span></div><div class="pane l1"><em>RECHTS</em><small></small><b></b><span></span></div></div>
+    <div id="count" hidden></div>
+  </div>
+  <div id="bBar"><button id="bA"></button><button id="bB"></button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id), v=$('v'), ov=$('ov'), g=ov.getContext('2d');
+let S={thr:4,tol:16,min:2,hue:22,roi:{x:.38,y:.15,w:.24,h:.7},two:false,camOff:false,say:true,vol:150,rounds:10,pen:3,mode:'tt',hue2:22,roi2:null,dur:2,block:3,lives:3,target:4,krounds:10};
+let saved=[[],[]];
+try{Object.assign(S,JSON.parse(localStorage.getItem('lap.set')||'{}'));
+  saved=[JSON.parse(localStorage.getItem('lap.laps')||'[]'),JSON.parse(localStorage.getItem('lap.laps2')||'[]')]}catch{}
+S.rounds=S.rounds||10;
+const fresh=()=>({lastPass:null,lastWall:0,armed:true,base:null,clear:0});
+// laps = Time Trial (gespeichert), rlaps = laufende Runde des Spiels
+const L=[0,1].map(i=>({...fresh(),laps:saved[i],rlaps:[],cal:null,sig:0,roi:i?S.roi2:S.roi,hue:i?S.hue2:S.hue,work:document.createElement('canvas')}));
+const count=()=>S.mode==='elim'||S.two?2:1;
+const lanes=()=>L.slice(0,count());
+const save=()=>{try{[S.roi,S.roi2,S.hue,S.hue2]=[L[0].roi,L[1].roi,L[0].hue,L[1].hue];
+  localStorage.setItem('lap.set',JSON.stringify(S));localStorage.setItem('lap.laps',JSON.stringify(L[0].laps));localStorage.setItem('lap.laps2',JSON.stringify(L[1].laps))}catch{}};
+// step: home | params | aim | empty | cal | place | run
+let step='home', settings=false, board=false, run=null, calT=0, since=null, ready=false;
+let there=[false,false], stale=false, confirmKey=null, confirmT=0;
+// zweistufig: erster Tipp fragt nach, zweiter innerhalb von 3 s führt aus
+function sure(key){
+  clearTimeout(confirmT);
+  if(confirmKey===key){confirmKey=null;return true}
+  confirmKey=key; confirmT=setTimeout(()=>{confirmKey=null;layout()},3000); layout(); return false;
+}
+// Endtasten erst nach 2 s, damit niemand das Ergebnis wegtippt
+const locked=()=>run?.phase==='end'&&performance.now()-run.endAt<2000;
+const tts=window.speechSynthesis;
+let master=null, stream=null, sel=0, learning=false, drag=null, audio=null, lock=null, fps=0, prevT=0;
+const restart=()=>L.forEach(l=>Object.assign(l,fresh()));
+const fmt=ms=>(ms/1000).toFixed(2)+' s', sum=a=>a.reduce((x,y)=>x+y,0);
+const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const NAMES={tt:'Time Trial',race:'Rennen',time:'Zeitrennen',elim:'Elimination',konst:'Konstanz'};
+const PARAMS={tt:[],race:['rounds'],time:['dur'],elim:['block','lives'],konst:['target','krounds']};
+const LIMITS={rounds:[1,99,1],dur:[.5,20,.5],block:[1,20,1],lives:[1,9,1],target:[1,30,.1],krounds:[1,50,1]};
+const hush=()=>tts?.cancel();
+const later=(f,ms)=>run.timers.push(setTimeout(f,ms));
+function load(p){const e=document.querySelector('.load');e.hidden=p==null;e.firstChild.style.width=(p||0)*100+'%'}
+function mark(){document.querySelectorAll('.mark').forEach(m=>m.style.left=Math.min(99,S.thr/30*100)+'%')}
+function hsv(r,gr,b){
+  const mx=Math.max(r,gr,b), d=mx-Math.min(r,gr,b);
+  let h=0;
+  if(d){h=mx===r?((gr-b)/d)%6:mx===gr?(b-r)/d+2:(r-gr)/d+4; h*=60; if(h<0)h+=360}
+  return [h, mx?d/mx:0, mx/255];
+}
+const hit=(hue,h,s,val)=>{let d=Math.abs(h-hue);d=Math.min(d,360-d);return d<=S.tol&&s>.45&&val>.25};
+
+function sound(){
+  try{
+    if(!audio){
+      audio=new AudioContext();
+      const comp=audio.createDynamicsCompressor(); comp.threshold.value=-8; comp.ratio.value=12; comp.attack.value=.002;
+      master=audio.createGain(); master.connect(comp).connect(audio.destination);
+      // iOS: Sprachausgabe einmal direkt aus einem Tipp heraus anstoßen
+      tts?.speak(new SpeechSynthesisUtterance(''));
+    }
+    audio.resume(); master.gain.value=S.vol/100;
+  }catch{}
+}
+function beep(freq){
+  if(!audio)return;
+  const o=audio.createOscillator(), a=audio.createGain();
+  o.frequency.value=freq; a.gain.value=.35; o.connect(a).connect(master);
+  o.start(); o.stop(audio.currentTime+.1);
+}
+const WORDS={k:'Komma',s1:'Links',s2:'Rechts',los:'Los',win:'Sieger',tie:'Unentschieden',empty:'Kein Auto platzieren',place:'Auto an den Start stellen',foul:'Fehlstart',left10:'Noch zehn Sekunden',timeup:'Zeit um',life:'Ein Leben weniger'};
+function speak(keys){
+  if(!S.say||!tts)return;
+  if(tts.pending)tts.cancel(); // nie hinter alten Ansagen herhinken
+  const u=new SpeechSynthesisUtterance(keys.map(k=>WORDS[k]??k).join(' '));
+  u.lang='de-DE'; u.rate=1.5; u.volume=Math.min(1,S.vol/100); tts.speak(u);
+}
+// 3420 ms -> "3 Komma 42"
+function timeKeys(ms){
+  const c=Math.round(ms/10), sec=Math.floor(c/100)%100, h=c%100;
+  return [String(sec),'k',...(h<10?['0',String(h)]:[String(h)])];
+}
+
+// ---------- Wertung ----------
+const runden=n=>n+(Math.abs(n)===1?' Runde':' Runden');
+const SIDE=['Links','Rechts'];
+const name=i=>count()>1?SIDE[i]:'';
+const foul=i=>!!run?.foul[i];
+const penMs=i=>foul(i)?S.pen*1000:0;
+const raceTotal=i=>sum(L[i].rlaps)+penMs(i);
+const timeScore=i=>L[i].rlaps.length-(foul(i)?1:0);
+const scored=i=>L[i].rlaps.slice(1); // Konstanz: Startrunde zählt nicht
+const devSum=i=>sum(scored(i).map(t=>Math.abs(t-S.target*1000)))+penMs(i);
+// Führender: 0, 1 oder null (offen/Gleichstand)
+function leader(){
+  if(count()<2||!run)return null;
+  const n=L.map(l=>l.rlaps.length), pick=(a,b)=>a===b?null:a<b?0:1; // kleiner ist besser
+  if(S.mode==='race')return n[0]!==n[1]?(n[0]>n[1]?0:1):n[0]?pick(raceTotal(0),raceTotal(1)):null;
+  if(S.mode==='time'){
+    const a=timeScore(0),b=timeScore(1);
+    return a!==b?(a>b?0:1):n[0]&&n[1]?pick(sum(L[0].rlaps),sum(L[1].rlaps)):null;
+  }
+  if(S.mode==='elim'){
+    const [a,b]=run.lives;
+    return a!==b?(a>b?0:1):n[0]!==n[1]?(n[0]>n[1]?0:1):null;
+  }
+  if(S.mode==='konst'){
+    if(!scored(0).length||!scored(1).length)return null;
+    return pick(devSum(0)/scored(0).length,devSum(1)/scored(1).length);
+  }
+  return null;
+}
+// Alles, was Anzeigetafel und Karten für eine Spur zeigen
+function data(i){
+  const l=L[i], laps=S.mode==='tt'?l.laps:l.rlaps, n=l.rlaps.length, last=laps.at(-1), time=last!=null?(last/1000).toFixed(2):'–';
+  const w=leader(); let cls=w==null?'':w===i?'up':'down', head, big, sub;
+  const f=foul(i)?'Fehlstart':'';
+  if(S.mode==='tt'){
+    const prev=laps.at(-2);
+    cls=!n||prev==null?'':last<=prev?'up':'down';
+    head=['Letzte Runde',f]; big=run?(n?time:'–'):time; sub=laps.length?'Beste '+(Math.min(...laps)/1000).toFixed(2):'';
+  }else if(S.mode==='race'){
+    head=['Runde von '+S.rounds,f&&f+' +'+S.pen+' s']; big=String(n); sub=time;
+  }else if(S.mode==='time'){
+    head=['Runden',f&&f+' −1']; big=String(timeScore(i)); sub=time;
+  }else if(S.mode==='elim'){
+    head=['Leben · Runde '+n,f]; big=String(run?run.lives[i]:S.lives); sub=time;
+  }else{
+    // Zahl und Farbe aus demselben Wert: im Lauf der Durchschnitt, am Ende die Summe
+    const k=scored(i).length, end=run?.phase==='end', d=last!=null&&n>1?(last-S.target*1000)/1000:null;
+    head=[(end?'Abweichung gesamt':'Ø Abweichung')+' · Runde '+k+' von '+S.krounds,f&&f+' +'+S.pen+' s'];
+    big=end?(devSum(i)/1000).toFixed(2):k?'Ø'+(devSum(i)/k/1000).toFixed(2):'–';
+    sub=run?.done[i]?'IM ZIEL':last==null?'–':time+(d==null?' Start':' ('+(d>=0?'+':'−')+Math.abs(d).toFixed(2)+')');
+  }
+  return {name:name(i),head:head.filter(Boolean).join(' · '),big,sub,cls};
+}
+
+// ---------- Spielablauf ----------
+function finishRun(text){
+  if(!run||run.phase==='end')return;
+  run.phase='end'; run.text=text; run.osd=''; run.endAt=performance.now(); confirmKey=null; run.timers.forEach(clearTimeout); L.forEach(l=>l.lastPass=null);
+  setTimeout(()=>layout(),2100);
+  board=true; layout();
+}
+function declare(w,lines){
+  if(w==null){speak(['tie']);finishRun(['Unentschieden',...lines].join('\n'))}
+  else{if(!run.called)speak(['win','s'+(w+1)]);run.called=true;finishRun(['Sieger: '+SIDE[w],...lines].join('\n'))}
+}
+function result(){
+  const two=count()>1, pre=i=>two?`${SIDE[i]}: `:'';
+  if(S.mode==='tt')return finishRun(['Time Trial beendet',...lanes().map((l,i)=>pre(i)+(l.rlaps.length?'Beste '+fmt(Math.min(...l.rlaps)):'keine Runde'))].join('\n'));
+  if(S.mode==='time'){
+    speak(['timeup']);
+    const lines=lanes().map((l,i)=>pre(i)+runden(timeScore(i))+(foul(i)?' (1 Abzug)':''));
+    return two?declare(leader(),lines):finishRun(['Zeit um',...lines].join('\n'));
+  }
+  if(S.mode==='elim')return declare(run.lives[0]===run.lives[1]?null:run.lives[0]>run.lives[1]?0:1,[]);
+  if(S.mode==='konst'){
+    const lines=lanes().map((l,i)=>pre(i)+'Abweichung '+fmt(devSum(i)));
+    if(!two)return finishRun(['Ziel',...lines].join('\n'));
+    const [a,b]=[devSum(0),devSum(1)];
+    return declare(Math.round(a/10)===Math.round(b/10)?null:a<b?0:1,lines);
+  }
+}
+const note=k=>foul(k)?` inkl. ${S.pen} s Strafe`:'';
+// Eine Spur ist im Ziel, die andere fährt noch oder ist ausgefallen
+const canClose=()=>run?.phase==='run'&&count()>1&&['race','konst'].includes(S.mode)&&run.done.some(d=>d!=null);
+function closeRace(){
+  const i=run.done[0]!=null?0:1;
+  declare(i,[S.mode==='race'?`${SIDE[i]}: ${fmt(run.done[i])}${note(i)}`:`${SIDE[i]}: Abweichung ${fmt(devSum(i))}`,`${SIDE[1-i]}: nicht im Ziel`]);
+}
+function interrupt(){
+  const line=i=>(count()>1?`${SIDE[i]}: `:'')+({
+    tt:()=>L[i].rlaps.length?'Beste '+fmt(Math.min(...L[i].rlaps)):'keine Runde',
+    race:()=>L[i].rlaps.length+' von '+S.rounds+' Runden',
+    time:()=>runden(timeScore(i)),
+    elim:()=>run.lives[i]+' Leben',
+    konst:()=>'Abweichung '+fmt(devSum(i))+' nach '+scored(i).length+' Runden'})[S.mode]();
+  finishRun(['Lauf unterbrochen',...lanes().map((l,i)=>line(i))].join('\n'));
+}
+function actionLabel(short){
+  if(run.phase==='end')return 'Nochmal';
+  if(canClose())return confirmKey==='close'?'Wirklich?':'Rennen beenden';
+  if(S.mode==='tt'&&run.phase==='run')return short?'Beenden':'Time Trial beenden';
+  return confirmKey==='abort'?'Wirklich?':'Abbrechen';
+}
+// Rennen: kleinere Gesamtzeit inklusive Strafe gewinnt
+function finishRace(i){
+  run.done[i]=raceTotal(i); L[i].lastPass=null;
+  if(count()<2)return finishRun('Ziel\nGesamtzeit '+fmt(run.done[i])+note(i));
+  const o=1-i;
+  if(run.done[o]==null){
+    run.text=`${SIDE[i]} im Ziel\n${fmt(run.done[i])}${note(i)}`;
+    // Sieg steht fest, sobald der andere diese Zeit nicht mehr unterbieten kann
+    later(()=>{if(run.done[o]==null&&!run.called){run.called=true;speak(['win','s'+(i+1)]);run.text=`Sieger: ${SIDE[i]}\n${fmt(run.done[i])}${note(i)}`;layout()}},
+      Math.max(0,run.done[i]-penMs(o)-(performance.now()-run.start)));
+    return layout();
+  }
+  const [a,b]=run.done, diff=Math.abs(a-b), w=Math.round(diff/10)===0?null:a<b?0:1;
+  declare(w,w==null?[fmt(a)]:[`${SIDE[w]}: ${fmt(run.done[w])}${note(w)}`,`${SIDE[1-w]}: ${fmt(run.done[1-w])} (+${fmt(diff)})${note(1-w)}`]);
+}
+function loseLife(i){
+  run.lives[i]--; speak(['life','s'+(i+1)]);
+}
+function pass(i,t){
+  const l=L[i];
+  if(step!=='run'||!run||run.phase!=='run'||run.done[i]!=null)return;
+  if(S.mode==='time'&&t>run.end)return;
+  if(l.lastPass!=null && t-l.lastPass<S.min*1000)return;
+  const tt=S.mode==='tt', first=!l.rlaps.length;
+  let f=i?660:880;
+  if(l.lastPass!=null){
+    const lap=t-l.lastPass+(tt&&first?penMs(i):0);
+    const best=tt?l.laps:l.rlaps;
+    if(!best.length||lap<Math.min(...best))f*=1.7;
+    l.rlaps.push(lap); if(tt){l.laps.push(lap);save()}
+    speak([...(count()>1?['s'+(i+1)]:[]),...timeKeys(lap)]);
+  }
+  l.lastPass=t; l.lastWall=performance.now(); beep(f);
+  const n=l.rlaps.length;
+  if(S.mode==='race'&&n>=S.rounds)return finishRace(i);
+  if(S.mode==='konst'&&n>=S.krounds+1){
+    run.done[i]=true; l.lastPass=null;
+    if(lanes().every((x,k)=>run.done[k]))return result();
+  }
+  if(S.mode==='elim'&&n&&n%S.block===0){
+    const k=n/S.block;
+    if(k>run.blocks){run.blocks=k;run.blockT=t;run.loser=1-i;loseLife(1-i);if(run.lives[1-i]<=0)return later(result,50)}
+    else if(k===run.blocks&&run.loser===i&&Math.abs(t-run.blockT)<1){run.lives[i]++;run.loser=null} // gleiches Kamerabild: keiner verliert
+  }
+  layout();
+}
+function countdown(){
+  sound(); hush();
+  L.forEach(l=>{l.rlaps=[];l.lastPass=null});
+  run={phase:'count',done:[null,null],foul:[false,false],lives:[S.lives,S.lives],blocks:0,timers:[],text:'',osd:'Mach dich bereit'};
+  step='run'; board=true;
+  document.documentElement.requestFullscreen?.().catch(()=>{});
+  ['3','2','1'].forEach((k,n)=>later(()=>{if(!run.foul.some(Boolean))run.osd=k;beep(600);speak([k]);drawBoard()},5000+n*1000));
+  later(()=>{
+    run.phase='run'; run.osd='LOS'; beep(1200); speak(['los']);
+    const now=performance.now(); run.start=now; L.forEach(l=>{l.lastPass=l.lastWall=now});
+    later(()=>{run.osd='';drawBoard()},1200);
+    if(S.mode==='time'){
+      run.end=now+S.dur*60000;
+      if(S.dur*60>10)later(()=>speak(['left10']),S.dur*60000-10000);
+      later(result,S.dur*60000+150);
+    }
+    layout();
+    if(S.mode==='elim'&&run.lives.some(x=>x<=0))result();
+  },8000);
+  layout();
+}
+function checkFoul(){
+  // armed wird erst wieder true, wenn das Auto die Box verlassen hat
+  lanes().forEach((l,i)=>{
+    if(run.foul[i]||!l.armed)return;
+    run.foul[i]=true; beep(220); speak(['foul',...(count()>1?['s'+(i+1)]:[])]);
+    if(S.mode==='elim')loseLife(i);
+    const who=count()>1?' '+run.foul.flatMap((x,n)=>x?[SIDE[n]]:[]).join(' und '):'';
+    const cost={race:`+${S.pen} s Strafe`,tt:`+${S.pen} s auf die erste Runde`,konst:`+${S.pen} s Abweichung`,time:'1 Runde Abzug',elim:'1 Leben weniger'}[S.mode];
+    run.osd=`Fehlstart${who}\n${cost}`; layout();
+  });
+}
+function endRun(){
+  if(run){run.timers.forEach(clearTimeout);run=null}
+  hush(); L.forEach(l=>{l.rlaps=[];l.lastPass=null}); board=false;
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+
+// ---------- Schritte ----------
+const calibrated=()=>lanes().every(l=>l.cal!=null);
+function go(s){
+  step=s; load(null); since=null; ready=false; there=[false,false];
+  board=s==='place';
+  // Messung verwerfen: evtl. stand beim Messen ein Auto in der Box
+  if(s==='home'||s==='aim')L.forEach(l=>l.cal=null);
+  if(s==='place')L.forEach(l=>{if(l.cal!=null){l.base=l.cal;l.sig=0;l.armed=true}});
+  if(s==='cal'){calT=performance.now();L.forEach(l=>{l.acc=0;l.accN=0});load(0)}
+  layout();
+}
+const toPlaceOrEmpty=()=>{if(stale){L.forEach(l=>l.cal=null);stale=false}if(calibrated()){go('place');speak(['place'])}else{go('empty');speak(['empty'])}};
+// Messung ungültig: Kamera, Box, Farbe oder Toleranz geändert
+function invalidate(){
+  L.forEach(l=>l.cal=null);
+  if(run)endRun();
+  if(['cal','place','run'].includes(step))go('empty');
+}
+function back(){
+  if(settings){settings=false;stopLearn();return layout()}
+  if(step==='run'){
+    if(run.phase!=='end'&&!sure('abort'))return;
+    endRun();return toPlaceOrEmpty();
+  }
+  const prev={params:'home',aim:'params',empty:'aim',cal:'empty',place:'aim'}[step]||'home';
+  go(prev);
+}
+function toMenu(){endRun();go('home')}
+async function primary(){
+  if(settings){settings=false;stopLearn();return layout()}
+  sound();
+  if(step==='params'){save();go('aim');if(!stream)await startCam()}
+  else if(step==='aim'){if(!stream)await startCam();else toPlaceOrEmpty()}
+  else if(step==='empty')go('cal');
+  else if(step==='place'){if(ready)countdown()}
+  else if(step==='run'){
+    if(run.phase==='end'){if(locked())return;endRun();toPlaceOrEmpty()}
+    else if(canClose()){if(sure('close'))closeRace()}
+    else if(S.mode==='tt'&&run.phase==='run')result();
+    else if(sure('abort')){endRun();toPlaceOrEmpty()}
+  }
+}
+// läuft nach jedem Kamerabild
+function tick(){
+  if(step==='cal'){
+    const p=(performance.now()-calT)/2000; load(Math.min(1,p));
+    if(p>=1&&lanes().every(l=>l.accN)){lanes().forEach(l=>l.cal=l.acc/l.accN);go('place');speak(['place'])}
+  }else if(step==='place'){
+    const seen=lanes().map(l=>l.sig>=S.thr);
+    seen.forEach((ok,i)=>{if(ok&&!there[i])beep(1000+i*200)});
+    there=[!!seen[0],!!seen[1]];
+    if(!seen.every(Boolean))since=null; else since??=performance.now();
+    const now=since!=null&&performance.now()-since>500;
+    if($('instr').textContent!==placeText(now)&&!settings)$('instr').textContent=placeText(now);
+    if(now!==ready){ready=now;button();drawBoard()}
+  }else if(step==='run'&&run?.phase==='count')checkFoul();
+}
+
+// ---------- Anzeige ----------
+function placeText(ok){
+  if(ok)return 'Alles bereit. Drück "Starten".';
+  const two=count()>1;
+  return (two?'Stell beide Autos in ihre Boxen.\n'+lanes().map((l,i)=>`${SIDE[i]}: ${there[i]?'erkannt':'fehlt'}`).join(' · '):'Stell dein Auto in die Box.')
+    +'\nSteht es drin? Zurück und Farbe antippen.';
+}
+function instruction(){
+  if(settings)return 'Einstellungen. Box auf dem Kamerabild ziehen, Farbe bei Bedarf antippen.';
+  if(step==='params')return S.mode==='elim'?'Stell das Spiel ein. Elimination fährst du zu zweit.':'Wie viele Autos fahren?'+(PARAMS[S.mode].length?' Stell dann das Spiel ein.':'');
+  if(step==='aim')return !stream?'Erlaube den Kamerazugriff.':count()>1?'Handy fest aufstellen. Für jede Spur: unten die Spur wählen, Box über die Fahrspur ziehen, Auto ins Bild stellen und "Farbe antippen".':'Handy fest aufstellen. Box über die Fahrspur ziehen, dann Auto ins Bild stellen und "Farbe antippen".';
+  if(step==='empty')return 'Nimm alle Autos aus den Boxen.';
+  if(step==='cal')return 'Kein Auto platzieren. Die Strecke wird gemessen.';
+  if(step==='place')return placeText(ready);
+  return run?.text||(run?.phase==='count'?'Countdown läuft.':'Los, fahr.');
+}
+function button(){
+  const b=$('go');
+  b.textContent=settings?'Fertig':{params:'Weiter',aim:stream?'Box passt':'Kamera starten',empty:'Strecke ist leer, jetzt messen',cal:'Messung läuft',place:'Starten'}[step]
+    ??(run?actionLabel():'');
+  b.disabled=!settings&&(step==='cal'||(step==='place'&&!ready)||(step==='run'&&locked()));
+}
+function layout(){
+  if(count()>1&&!L[1].roi){L[0].roi={x:.14,y:.15,w:.24,h:.7};L[1].roi={x:.62,y:.15,w:.24,h:.7}}
+  if(count()<2)sel=0;
+  const home=step==='home'&&!settings, running=step==='run'&&!settings, two=count()>1;
+  $('home').hidden=!home; $('flow').hidden=home; $('board').hidden=!((running||(step==='place'&&!settings))&&board);
+  const cam=settings||['aim','empty','cal','place'].includes(step)||(running&&!S.camOff);
+  $('stage').classList.toggle('tiny',!cam); $('flow').classList.toggle('nostage',!cam);
+  $('title').textContent=settings?'Einstellungen':NAMES[S.mode];
+  const no={params:1,aim:2,empty:3,cal:3,place:4}[step];
+  $('stepNo').textContent=!settings&&no?`Schritt ${no} von 4`:'';
+  $('back').textContent=running&&run?.phase==='end'?'Menü':running&&confirmKey==='abort'?'Wirklich?':'Zurück';
+  $('back').disabled=running&&locked();
+  $('reset').textContent=confirmKey==='reset'?'Wirklich?':'Gespeicherte Time-Trial-Zeiten löschen';
+  document.querySelector('#flow .gear').hidden=settings||running||step==='cal';
+  $('msg').textContent=stream?'':$('msg').textContent||'Die Kamera ist aus.';
+  $('instr').textContent=instruction(); $('instr').hidden=running&&!run?.text;
+  $('params').hidden=settings||step!=='params';
+  $('lanes').hidden=S.mode==='elim';
+  document.querySelectorAll('#lanes button').forEach(b=>b.classList.toggle('on',!!+b.dataset.two===S.two));
+  for(const k in LIMITS){$('st-'+k).hidden=!PARAMS[S.mode].includes(k);$('v-'+k).textContent=k==='target'?S[k].toFixed(1):S[k]}
+  $('pick').hidden=!(two&&(settings||step==='aim'));
+  [0,1].forEach(i=>$('sel'+i).classList.toggle('on',i===sel));
+  $('learn').hidden=!(stream&&(settings||step==='aim'));
+  $('settings').hidden=!settings; $('m1').hidden=!two;
+  $('say').textContent=S.say?'Ansage: an':'Ansage: aus'; $('say').classList.toggle('on',S.say);
+  $('camPower').textContent=stream?'Kamera aus':'Kamera an';
+  $('runRow').hidden=!running; $('cam').textContent=S.camOff?'Kamera zeigen':'Kamera ausblenden';
+  $('cards').hidden=!running; $('cards').style.flexDirection='column';
+  $('tables').hidden=!(running&&S.mode==='tt');
+  if(running)[0,1].forEach(i=>{
+    const c=$('cards').children[i]; c.hidden=i>=count(); if(c.hidden)return;
+    const d=data(i), [h,s]=c.querySelectorAll('small'); h.textContent=[d.name,d.head].filter(Boolean).join(' · '); c.querySelector('b').textContent=d.big; s.textContent=d.sub;
+    c.classList.toggle('up',d.cls==='up'); c.classList.toggle('down',d.cls==='down');
+  });
+  L.forEach((l,i)=>{
+    const t=$('tables').children[i]; t.hidden=i>=count();
+    t.tBodies[0].replaceChildren(...l.laps.map((x,n)=>{
+      const r=document.createElement('tr'); if(x===Math.min(...l.laps))r.className='best';
+      for(const s of [(two?SIDE[i]+' · ':'Runde ')+(n+1),fmt(x)]){const c=document.createElement('td');c.textContent=s;r.append(c)}
+      return r;
+    }).reverse());
+  });
+  button(); drawBoard();
+}
+// Größtmögliche Zahl je Fläche; max begrenzt sie am Ende unter die Siegerzeile
+function fit(e,d,max){
+  const em=e.querySelector('em'), h=e.querySelector('small'), b=e.querySelector('b'), s=e.querySelector('span');
+  em.hidden=count()<2; h.textContent=d.head; b.textContent=d.big; s.textContent=d.sub;
+  e.classList.toggle('up',d.cls==='up'); e.classList.toggle('down',d.cls==='down');
+  const H=e.clientHeight-h.offsetHeight-em.offsetHeight-8, W=e.clientWidth*.94;
+  const size=Math.max(12,Math.min(max,W/(Math.max(2,d.big.length)*.62),H*(d.sub?.6:.85)));
+  b.style.fontSize=size+'px';
+  s.style.fontSize=Math.max(10,Math.min(W/(Math.max(4,d.sub.length)*.6),H*.28,size*.65))+'px';
+}
+function drawBoard(){
+  if($('board').hidden)return;
+  const panes=[...$('panes').children];
+  panes.forEach((e,i)=>e.hidden=i>=count());
+  if(step==='place'){
+    $('bTime').hidden=$('bWin').hidden=$('count').hidden=true;
+    $('bMsg').textContent=placeText(ready);
+    $('bA').textContent='Starten'; $('bA').disabled=!ready; $('bB').textContent='Zurück'; $('bB').disabled=false;
+    panes.slice(0,count()).forEach((e,i)=>fit(e,{head:'Auto in die Box',big:there[i]?'BEREIT':'FEHLT',sub:'',cls:there[i]?'up':'down'},1e4));
+    return;
+  }
+  if(!run)return;
+  const p=run.phase, end=p==='end';
+  $('bTime').hidden=S.mode!=='time'||end;
+  $('bTime').textContent=clock(p==='count'?S.dur*60000:run.end-performance.now());
+  let msg=run.text||(S.mode==='konst'?'Zielzeit '+S.target.toFixed(1)+' s':''), top='', max=1e4;
+  if(end||run.text.startsWith('Sieger')){[top,...msg]=msg.split('\n');msg=msg.join('\n')}
+  $('bWin').hidden=!top; $('bMsg').textContent=msg;
+  if(top){
+    const wide=innerWidth>innerHeight, txt=wide?top:top.replace(': ',':\n');
+    const longest=Math.max(...txt.split('\n').map(x=>x.length));
+    const size=Math.min(innerWidth*.94/(longest*.6),innerHeight*(wide?.17:.12));
+    $('bWin').textContent=txt; $('bWin').style.fontSize=size+'px';
+    if(top.startsWith('Sieger'))max=size*.75;
+  }
+  $('bA').textContent=actionLabel(true); $('bB').textContent=end?'Menü':'Kamera und Liste';
+  $('bA').disabled=$('bB').disabled=locked();
+  panes.slice(0,count()).forEach((e,i)=>fit(e,data(i),max));
+  const c=$('count'), txt=run.osd;
+  c.hidden=!txt; c.textContent=txt;
+  if(txt){
+    const longest=Math.max(...txt.split('\n').map(x=>x.length));
+    c.style.fontSize=Math.min($('bMid').clientWidth/(Math.max(2,longest)*.62),$('bMid').clientHeight*.5)+'px';
+  }
+  // LOS soll die Zeiten nicht lange verdecken
+  c.style.background=p==='run'?'#0008':'#000';
+}
+setInterval(()=>{
+  drawBoard();
+  if(stream)$('stat').textContent=`Farbe in der Box (Strich = Schwelle) · ${Math.round(fps)} Bilder/s`;
+},100);
+addEventListener('resize',()=>drawBoard());
+function analyse(i,t){
+  const l=L[i], r=l.roi, work=l.work;
+  const sx=r.x*v.videoWidth, sy=r.y*v.videoHeight, sw=r.w*v.videoWidth, sh=r.h*v.videoHeight;
+  const k=Math.min(1,120/Math.max(sw,sh));
+  const W=Math.max(1,Math.round(sw*k)), H=Math.max(1,Math.round(sh*k));
+  if(work.width!==W||work.height!==H){work.width=W;work.height=H;l.base=null}
+  const w=work.getContext('2d',{willReadFrequently:true});
+  w.drawImage(v,sx,sy,sw,sh,0,0,W,H);
+  const d=w.getImageData(0,0,W,H).data; let n=0;
+  for(let p=0;p<d.length;p+=4){const c=hsv(d[p],d[p+1],d[p+2]); if(hit(l.hue,...c))n++}
+  const pct=n/(W*H)*100;
+  // base = dauerhaft farbige Dinge in der Zone (Deko, Randsteine), wird abgezogen
+  if(l.base==null)l.base=pct;
+  const sig=l.sig=Math.max(0,pct-l.base);
+  if(step==='cal'){l.acc+=pct;l.accN++}
+  if(l.armed && sig>=S.thr){l.armed=false;l.clear=0;pass(i,t)}
+  else if(!l.armed){ l.clear = sig<S.thr*.5 ? l.clear+1 : 0; if(l.clear>=3)l.armed=true }
+  if((step==='aim'||settings) && l.armed && sig<S.thr*.5)l.base+=(pct-l.base)*.05;
+  document.querySelectorAll('.fill')[i].style.width=Math.min(100,sig/30*100)+'%';
+}
+function draw(){
+  if(ov.width!==v.videoWidth){ov.width=v.videoWidth;ov.height=v.videoHeight;
+    const a=v.videoWidth/v.videoHeight; $('stage').style.aspectRatio=a; $('stage').style.maxWidth=`calc(60vh * ${a})`}
+  g.clearRect(0,0,ov.width,ov.height);
+  const lw=Math.max(3,ov.width/160);
+  for(let i=0;i<count();i++){
+    const l=L[i], r=l.roi, x=r.x*ov.width, y=r.y*ov.height;
+    const col=!l.armed?'#3ddc84':!S.two?'#fff':i?'#5aa2ff':'#ff7a1f';
+    g.lineWidth=S.two&&i===sel?lw*1.8:lw; g.strokeStyle=g.fillStyle=col;
+    g.strokeRect(x,y,r.w*ov.width,r.h*ov.height);
+    if(S.two){g.font=`bold ${ov.width/22}px system-ui`;g.fillText(SIDE[i],x+lw*2,y+ov.width/18)}
+  }
+}
+function frame(now,meta){
+  if(!stream)return;
+  const t=meta?.captureTime??now;
+  if(prevT&&t>prevT)fps=fps*.9+(1000/(t-prevT))*.1; prevT=t;
+  if(v.videoWidth&&!drag){for(let i=0;i<count();i++)analyse(i,t);tick()}
+  if(v.videoWidth)draw();
+  next();
+}
+const next=()=>v.requestVideoFrameCallback?v.requestVideoFrameCallback(frame):requestAnimationFrame(frame);
+
+// ---------- Kamera ----------
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){wake();v.play().catch(()=>{})}else if(document.hidden){
+  // Ergebnis und Zwischenstand bleiben stehen, neu gemessen wird erst beim nächsten Start
+  if(run){stale=true;if(run.phase!=='end')interrupt();else layout()}
+  else{invalidate();layout()}
+}});
+function stopCam(){
+  stream?.getTracks().forEach(t=>t.stop()); stream=null; v.srcObject=null; lock?.release().catch(()=>{});
+  g.clearRect(0,0,ov.width,ov.height); document.querySelectorAll('.fill').forEach(f=>f.style.width=0); stopLearn(); invalidate(); layout();
+}
+let starting=false;
+async function startCam(){
+  if(starting||stream)return; starting=true;
+  sound(); // Ton per Tipp freischalten (iOS)
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
+    v.srcObject=stream; await v.play();
+    $('msg').textContent=''; L.forEach(l=>l.cal=null); restart(); prevT=0; fps=30; wake(); layout(); next();
+  }catch(e){
+    stream?.getTracks().forEach(t=>t.stop()); stream=null; v.srcObject=null;
+    $('msg').textContent=e.name==='NotFoundError'?'Keine Kamera gefunden.':'Kamera nicht verfügbar. Seite in Safari oder Chrome öffnen und den Kamerazugriff erlauben.';
+    layout();
+  }
+  starting=false;
+}
+
+// ---------- Bedienung ----------
+document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;sound();save();go('params')});
+document.querySelectorAll('.gear').forEach(b=>b.onclick=()=>{settings=true;sound();layout()});
+document.querySelectorAll('#lanes button').forEach(b=>b.onclick=()=>{S.two=!!+b.dataset.two;restart();save();layout()});
+document.querySelectorAll('.stepper button').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.k,[lo,hi,d]=LIMITS[k];
+  S[k]=Math.round(Math.min(hi,Math.max(lo,S[k]+d*+b.dataset.d))*10)/10; save(); layout();
+});
+for(const k of ['thr','tol','min','vol','pen']){
+  $(k).value=S[k]; $(k+'V').textContent=S[k];
+  $(k).oninput=e=>{S[k]=+e.target.value;$(k+'V').textContent=S[k];
+    if(k==='vol'&&master)master.gain.value=S.vol/100;
+    if(k==='tol'){L.forEach(l=>l.base=null);invalidate();layout()}
+    save();mark()};
+}
+function stopLearn(){learning=false;$('learn').classList.remove('on');$('learn').textContent='Farbe des Autos antippen'}
+$('go').onclick=primary;
+$('back').onclick=()=>step==='run'&&run?.phase==='end'&&!settings?toMenu():back();
+$('bA').onclick=()=>primary();
+$('bB').onclick=()=>{if(step==='place')return back();if(run.phase==='end'){if(!locked())toMenu();return}board=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});layout()};
+$('showBoard').onclick=()=>{board=true;document.documentElement.requestFullscreen?.().catch(()=>{});layout()};
+$('learn').onclick=()=>{if(learning)return stopLearn();learning=true;$('learn').classList.add('on');$('learn').textContent='Jetzt auf das Auto im Kamerabild tippen'};
+$('reset').onclick=()=>{if(!sure('reset'))return;L.forEach(l=>l.laps=[]);save();layout()};
+$('say').onclick=()=>{S.say=!S.say;if(!S.say)hush();save();layout()};
+$('test').onclick=()=>{sound();setTimeout(()=>{beep(880);speak(['3','k','42'])},300)};
+$('cam').onclick=()=>{S.camOff=!S.camOff;save();layout()};
+$('camPower').onclick=()=>stream?stopCam():startCam();
+[0,1].forEach(i=>$('sel'+i).onclick=()=>{sel=i;layout();if(stream)draw()});
+const pos=e=>{const b=ov.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),y:Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))}};
+ov.onpointerdown=e=>{
+  if(!stream||!(step==='aim'||settings))return;
+  const p=pos(e);
+  if(learning){
+    const c=document.createElement('canvas');c.width=c.height=9;
+    const x=c.getContext('2d');x.drawImage(v,p.x*v.videoWidth-4,p.y*v.videoHeight-4,9,9,0,0,9,9);
+    const d=x.getImageData(0,0,9,9).data;let r=0,gr=0,b=0;
+    for(let i=0;i<d.length;i+=4){r+=d[i];gr+=d[i+1];b+=d[i+2]}
+    const [h,s]=hsv(r/81,gr/81,b/81);
+    if(s<.35){$('learn').textContent='Zu blass, nochmal tippen';return}
+    L[sel].hue=h;L[sel].base=null;save();stopLearn();invalidate();layout();return;
+  }
+  drag=p;ov.setPointerCapture(e.pointerId);
+};
+ov.onpointermove=e=>{
+  if(!drag)return;const p=pos(e);
+  const r={x:Math.min(p.x,drag.x),y:Math.min(p.y,drag.y),w:Math.abs(p.x-drag.x),h:Math.abs(p.y-drag.y)};
+  if(r.w>.04&&r.h>.04){drag.moved=true;L[sel].roi=r;draw()}
+};
+ov.onpointerup=ov.onpointercancel=()=>{if(drag){const moved=drag.moved;drag=null;if(moved){L[sel].base=null;save();invalidate();layout()}}};
+mark(); layout();
+</script>
+</body>
+</html>
