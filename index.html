@@ -290,9 +290,11 @@ function data(i){
 }
 
 // ---------- Spielablauf ----------
+function cheer(){if(run.cheered)return;run.cheered=true;silence();play('fanfare')}
 function finishRun(text,quiet){
   if(!run||run.phase==='end')return;
-  silence(); if(!quiet&&S.mode!=='tt')play('fanfare');
+  // Fanfare nur einmal: im Rennen kam sie evtl. schon beim Sieg des Ersten
+  if(!run.cheered){silence(); if(!quiet&&S.mode!=='tt')cheer()}
   run.phase='end'; run.text=text; run.osd=''; run.endAt=performance.now(); confirmKey=null; run.timers.forEach(clearTimeout); L.forEach(l=>l.lastPass=null);
   setTimeout(()=>layout(),2100);
   board=true; layout();
@@ -349,7 +351,7 @@ function finishRace(i){
   if(run.done[o]==null){
     run.text=`${SIDE[i]} im Ziel\n${fmt(run.done[i])}${note(i)}`;
     // Sieg steht fest, sobald der andere diese Zeit nicht mehr unterbieten kann
-    later(()=>{if(run.done[o]==null&&!run.called){run.called=true;speak(['win','s'+(i+1)]);run.text=`Sieger: ${SIDE[i]}\n${fmt(run.done[i])}${note(i)}`;layout()}},
+    later(()=>{if(run.done[o]==null&&!run.called){run.called=true;cheer();announce(['win','s'+(i+1)]);run.text=`Sieger: ${SIDE[i]}\n${fmt(run.done[i])}${note(i)}`;layout()}},
       Math.max(0,run.done[i]-penMs(o)-(performance.now()-run.start)));
     return layout();
   }
