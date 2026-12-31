@@ -657,6 +657,7 @@ async function startCam(){
   }catch(e){
     stream?.getTracks().forEach(t=>t.stop()); stream=null; v.srcObject=null;
     $('msg').textContent=e.name==='NotFoundError'?'Keine Kamera gefunden.':'Kamera nicht verfügbar. Seite in Safari oder Chrome öffnen und den Kamerazugriff erlauben.';
+    $('msg').textContent+=` (Fehler: ${navigator.mediaDevices?e.name:'kein Kamerazugriff in diesem Browser'})`;
     layout();
   }
   starting=false;
