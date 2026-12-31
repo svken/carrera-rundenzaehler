@@ -45,6 +45,12 @@ select{min-height:48px;flex:1;min-width:0;border-radius:4px;border:2px solid var
 .item{display:flex;align-items:center;gap:12px;text-align:left;padding:8px;min-height:64px}
 .item img,.item i{width:64px;height:48px;background:#ffffff14;flex:none}
 .item span{color:var(--mut);font-weight:400;font-size:13px;display:block}
+.bestCard{display:grid;grid-template-columns:72px 72px minmax(0,1fr);gap:8px;align-items:center;background:#161718;border:1px solid #2e2f33;border-radius:12px;padding:8px}
+.bestCard figure{margin:0;display:grid;gap:2px;text-align:center}
+.bestCard img,.bestCard i{width:72px;height:54px;object-fit:cover;border-radius:6px;background:#2a2b2e;display:block}
+.bestCard figcaption{font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+.bestCard .best{font-size:30px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.bestCard .del{grid-column:1/-1;min-height:34px;font-size:13px}
 #photo{width:100%;max-height:25vh;object-fit:contain;border-radius:6px;background:#111}
 .swatch{display:inline-block;width:18px;height:18px;border-radius:3px;vertical-align:-3px;margin-left:8px}
 #err{background:var(--bad);border-radius:6px;padding:10px;font-weight:700}
@@ -361,25 +367,21 @@ function record(i,t,standing){
 }
 const label=(x,k)=>x[k+'Id']?item(x[k+'Id'])?.name||x[k+'Name']+' (gelöscht)':'ohne Angabe';
 const day=ms=>!ms?'früher':new Date(ms).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-function timeRows(list,n){
-  return el('table',{},el('tbody',{},...list.slice(-n).reverse().map(x=>el('tr',{},
-    el('td',{textContent:day(x.date)+' · '+[DIR[x.dir],x.driver,NAMES[x.mode]].filter(Boolean).join(' · ')+(x.standing?' · aus dem Stand':'')}),
-    el('td',{textContent:fmt(x.t)})))));
-}
+// je Strecke, Spur, Richtung und Fahrzeug genau eine Zeile: die Bestzeit
 function groups(list){
   const m=new Map();
-  for(const x of list){const k=[x.trackId,x.lane,x.carId].join('|');if(!m.has(k))m.set(k,[]);m.get(k).push(x)}
-  return [...m.entries()].sort((a,b)=>b[1].at(-1).date-a[1].at(-1).date);
+  for(const x of list){const k=[x.trackId,x.lane,x.dir,x.carId].join('|');if(!m.has(k))m.set(k,[]);m.get(k).push(x)}
+  return [...m.entries()].map(([k,l])=>[k,l,bestOf(l)]).filter(g=>g[2])
+    .sort((a,b)=>label(a[2],'track').localeCompare(label(b[2],'track'),'de')||a[2].t-b[2].t);
 }
-function groupBox([key,list],canDelete){
-  const x=list.at(-1);
-  const box=el('div',{className:'group'},
-    el('h2',{textContent:[label(x,'track'),SIDE[x.lane]??'Spur ohne Angabe',label(x,'car')].join(' · ')}),
-    el('div',{className:'bests'},...['n','r'].map(d=>{const b=bestOf(list.filter(y=>y.dir===d));
-      return el('div',{},el('small',{textContent:'Bestzeit '+DIR[d]}),el('div',{className:'best',textContent:b?fmt(b.t):'–'}),el('small',{textContent:b?.driver||''}))})),
-    el('small',{textContent:list.length+(list.length===1?' Runde':' Runden')+', die letzten '+Math.min(5,list.length)+':'}),
-    timeRows(list,5));
-  if(canDelete)box.append(el('button',{textContent:confirmKey==='del'+key?'Wirklich?':'Diese Zeiten löschen',
+function thumb(x,k){
+  const photo=x[k+'Id']&&item(x[k+'Id'])?.photo;
+  return el('figure',{},photo?el('img',{src:photo,alt:''}):el('i'),el('figcaption',{textContent:label(x,k)}));
+}
+function groupBox([key,list,x],canDelete){
+  const box=el('div',{className:'bestCard'},thumb(x,'car'),thumb(x,'track'),
+    el('div',{},el('small',{textContent:(SIDE[x.lane]??'Spur ohne Angabe')+' · '+DIR[x.dir]}),el('div',{className:'best',textContent:fmt(x.t)})));
+  if(canDelete)box.append(el('button',{className:'del',textContent:confirmKey==='del'+key?'Wirklich?':'Löschen',
     onclick:()=>{if(sure('del'+key))removeTimes(list)}}));
   return box;
 }
@@ -402,7 +404,8 @@ function drawTimes(){
   const show=step==='times'&&!settings; $('times').hidden=!show; if(!show)return;
   fillFilter($('fTrack'),'track','Alle Strecken',fTrack); fillFilter($('fCar'),'car','Alle Fahrzeuge',fCar);
   const list=times.filter(x=>(fTrack==='*'||x.trackId===fTrack)&&(fCar==='*'||x.carId===fCar));
-  $('groups').replaceChildren(...list.length?groups(list).map(g=>groupBox(g,true)):[el('small',{textContent:'Noch keine Zeiten gespeichert.'})]);
+  const best=groups(list);
+  $('groups').replaceChildren(...best.length?best.map(g=>groupBox(g,true)):[el('small',{textContent:'Noch keine Bestzeiten gespeichert.'})]);
 }
 const boxes=()=>({solos:allSolos(),duo0:isDuo?L[0].roi:duoLeft,duo1:L[1].roi,gap:S.gap,line:S.line});
 // Auswahl übernehmen: Boxen der Strecke, Farbe der Fahrzeuge
@@ -729,7 +732,8 @@ async function primary(){
   else if(step==='aim'){
     if(!stream)return startCam();
     const t=track(); if(t){t.boxes=boxes();store(t).catch(fail)}
-    toPlaceOrEmpty();
+    // direkt messen, der Hinweis "kein Auto in der Box" steht schon hier
+    stale=false; L.forEach(l=>l.cal=null); go('cal'); speak(['empty']);
   }
   else if(step==='empty')go('cal');
   else if(step==='run'){
@@ -771,8 +775,9 @@ function instruction(){
   if(step==='params')return S.mode==='elim'?'Stell das Spiel ein. Elimination fährst du zu zweit.':'Wie viele Autos fahren'+(count()>1?'?':' und auf welcher Spur?')+(PARAMS[S.mode].length?' Stell dann das Spiel ein.':'');
   if(step==='lineup')return 'Wer fährt was, und wo? Alles optional.';
   const noColor=lanes().flatMap((l,i)=>hasGarage()&&car(i)&&!car(i).color?[`${car(i).name}: Farbe noch antippen`+(count()>1?` (Box ${SIDE[side(i)].toLowerCase()})`:'')]:[]);
-  if(step==='aim'&&stream&&noColor.length)return noColor.join('\n');
-  if(step==='aim')return !stream?'Erlaube den Kamerazugriff.':count()>1?'Je Spur: Box ziehen, Auto ins Bild, Farbe antippen.':'Box ziehen, Auto ins Bild, Farbe antippen.';
+  const clear='\nVor "Box passt": kein Auto in der Box!';
+  if(step==='aim'&&stream&&noColor.length)return noColor.join('\n')+clear;
+  if(step==='aim')return !stream?'Erlaube den Kamerazugriff.':(count()>1?'Je Spur: Box ziehen, Farbe antippen.':'Box ziehen, Farbe antippen.')+clear;
   if(step==='empty')return 'Nimm alle Autos aus den Boxen.';
   if(step==='cal')return 'Kein Auto platzieren. Die Strecke wird gemessen.';
   if(step==='place')return placeText(ready);
@@ -952,17 +957,26 @@ function draw(){
 }
 function frame(now,meta){
   if(!stream)return;
+  lastFrame=performance.now();
   const t=meta?.captureTime??now;
   if(prevT&&t>prevT)fps=fps*.9+(1000/(t-prevT))*.1; prevT=t;
   if(v.videoWidth&&!drag){for(let i=0;i<count();i++)analyse(i,t);tick()}
   if(v.videoWidth)draw();
   next();
 }
-const next=()=>v.requestVideoFrameCallback?v.requestVideoFrameCallback(frame):requestAnimationFrame(frame);
+// gen verwirft alte Schleifen, damit nach einem Neustart nie zwei parallel laufen
+let gen=0, lastFrame=0, useRaf=false, reopening=false;
+function next(){
+  const mine=gen, cb=(now,meta)=>{if(mine===gen)frame(now,meta)};
+  !useRaf&&v.requestVideoFrameCallback?v.requestVideoFrameCallback(cb):requestAnimationFrame(cb);
+}
+function loop(){gen++; lastFrame=performance.now(); prevT=0; next()}
 
 // ---------- Kamera ----------
 async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch{}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){wake();v.play().catch(()=>{});applyTorch()}else if(document.hidden){
+// Im Hintergrund entzieht Android die Kamera: selbst freigeben und beim Zurückkommen neu öffnen
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){audio?.resume();reopen()}else{
+  stream?.getTracks().forEach(t=>t.stop());
   // Ergebnis und Zwischenstand bleiben stehen, neu gemessen wird erst beim nächsten Start
   if(run){stale=true;if(run.phase!=='end')interrupt();else layout()}
   else{invalidate();layout()}
@@ -972,13 +986,33 @@ function stopCam(){
   g.clearRect(0,0,ov.width,ov.height); document.querySelectorAll('.fill').forEach(f=>f.style.width=0); stopLearn(); invalidate(); layout();
 }
 let starting=false;
+async function openStream(){
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
+  v.srcObject=stream; await v.play(); await applyTorch();
+}
+// Kamera neu öffnen, ohne den laufenden Schritt zu verlieren
+async function reopen(){
+  if(reopening||!stream||document.hidden)return; reopening=true;
+  stream.getTracks().forEach(t=>t.stop());
+  try{await openStream(); wake(); loop()}
+  catch{stopCam(); $('msg').textContent='Kamera unterbrochen. Tippe auf "Kamera an".'; layout()}
+  reopening=false;
+}
+// Wächter: kommen keine Bilder mehr, erst die Schleife anstoßen, dann die Kamera neu öffnen
+let kicks=0;
+setInterval(()=>{
+  if(!stream||starting||reopening||document.hidden){kicks=0;return}
+  const dead=stream.getVideoTracks()[0]?.readyState==='ended';
+  if(!dead&&performance.now()-lastFrame<1500){kicks=0;return}
+  if(!dead&&++kicks<3){v.play().catch(()=>{}); useRaf=kicks>1; loop(); return}
+  kicks=0; reopen();
+},1000);
 async function startCam(){
   if(starting||stream)return; starting=true;
   sound(); // Ton per Tipp freischalten (iOS)
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
-    v.srcObject=stream; await v.play(); await applyTorch();
-    $('msg').textContent=''; L.forEach(l=>l.cal=null); restart(); prevT=0; fps=30; wake(); layout(); next();
+    await openStream();
+    $('msg').textContent=''; L.forEach(l=>l.cal=null); restart(); fps=30; wake(); layout(); loop();
   }catch(e){
     stream?.getTracks().forEach(t=>t.stop()); stream=null; v.srcObject=null;
     $('msg').textContent=e.name==='NotFoundError'?'Keine Kamera gefunden.':'Kamera nicht verfügbar. Seite in Safari oder Chrome öffnen und den Kamerazugriff erlauben.';
