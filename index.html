@@ -174,7 +174,7 @@ const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+
 const NAMES={tt:'Time Trial',race:'Rennen',time:'Zeitrennen',elim:'Elimination',konst:'Konstanz'};
 const PARAMS={tt:[],race:['rounds'],time:['dur'],elim:['block','lives'],konst:['target','krounds']};
 const LIMITS={rounds:[1,99,1],dur:[.5,20,.5],block:[1,20,1],lives:[1,9,1],target:[1,30,.1],krounds:[1,50,1]};
-const hush=()=>tts?.cancel();
+const hush=()=>{tts?.cancel();silence()};
 const later=(f,ms)=>run.timers.push(setTimeout(f,ms));
 function load(p){const e=document.querySelector('.load');e.hidden=p==null;e.firstChild.style.width=(p||0)*100+'%'}
 function mark(){document.querySelectorAll('.mark').forEach(m=>m.style.left=Math.min(99,S.thr/30*100)+'%')}
@@ -194,10 +194,18 @@ function sound(){
       master=audio.createGain(); master.connect(comp).connect(audio.destination);
       // iOS: Sprachausgabe einmal direkt aus einem Tipp heraus anstoßen
       tts?.speak(new SpeechSynthesisUtterance(''));
+      for(const k of ['start','fanfare'])
+        fetch(`audio/${k}.mp3`).then(r=>r.arrayBuffer()).then(b=>audio.decodeAudioData(b)).then(b=>clips[k]=b).catch(()=>{});
     }
     audio.resume(); master.gain.value=S.vol/100;
   }catch{}
 }
+const clips={}; let sounds=[];
+function play(k){
+  if(!audio||!clips[k])return;
+  const n=audio.createBufferSource(); n.buffer=clips[k]; n.connect(master); n.start(); sounds.push(n);
+}
+function silence(){sounds.forEach(n=>n.stop());sounds=[]}
 function beep(freq){
   if(!audio)return;
   const o=audio.createOscillator(), a=audio.createGain();
@@ -272,15 +280,18 @@ function data(i){
 }
 
 // ---------- Spielablauf ----------
-function finishRun(text){
+function finishRun(text,quiet){
   if(!run||run.phase==='end')return;
+  silence(); if(!quiet&&S.mode!=='tt')play('fanfare');
   run.phase='end'; run.text=text; run.osd=''; run.endAt=performance.now(); confirmKey=null; run.timers.forEach(clearTimeout); L.forEach(l=>l.lastPass=null);
   setTimeout(()=>layout(),2100);
   board=true; layout();
 }
+// Siegeransage erst nach der Fanfare
+function announce(keys){const r=run;setTimeout(()=>{if(run===r)speak(keys)},2100)}
 function declare(w,lines){
-  if(w==null){speak(['tie']);finishRun(['Unentschieden',...lines].join('\n'))}
-  else{if(!run.called)speak(['win','s'+(w+1)]);run.called=true;finishRun(['Sieger: '+SIDE[w],...lines].join('\n'))}
+  if(w==null){announce(['tie']);finishRun(['Unentschieden',...lines].join('\n'))}
+  else{if(!run.called)announce(['win','s'+(w+1)]);run.called=true;finishRun(['Sieger: '+SIDE[w],...lines].join('\n'))}
 }
 function result(){
   const two=count()>1, pre=i=>two?`${SIDE[i]}: `:'';
@@ -312,7 +323,7 @@ function interrupt(){
     time:()=>runden(timeScore(i)),
     elim:()=>run.lives[i]+' Leben',
     konst:()=>'Abweichung '+fmt(devSum(i))+' nach '+scored(i).length+' Runden'})[S.mode]();
-  finishRun(['Lauf unterbrochen',...lanes().map((l,i)=>line(i))].join('\n'));
+  finishRun(['Lauf unterbrochen',...lanes().map((l,i)=>line(i))].join('\n'),true);
 }
 function actionLabel(short){
   if(run.phase==='end')return 'Nochmal';
@@ -374,7 +385,7 @@ function countdown(){
   document.documentElement.requestFullscreen?.().catch(()=>{});
   ['3','2','1'].forEach((k,n)=>later(()=>{if(!run.foul.some(Boolean))run.osd=k;beep(600);speak([k]);drawBoard()},5000+n*1000));
   later(()=>{
-    run.phase='run'; run.osd='LOS'; beep(1200); speak(['los']);
+    run.phase='run'; run.osd='LOS'; beep(1200); play('start');
     const now=performance.now(); run.start=now; L.forEach(l=>{l.lastPass=l.lastWall=now});
     later(()=>{run.osd='';drawBoard()},1200);
     if(S.mode==='time'){
