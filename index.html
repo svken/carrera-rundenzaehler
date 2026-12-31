@@ -50,7 +50,15 @@ select{min-height:48px;flex:1;min-width:0;border-radius:4px;border:2px solid var
 .bestCard img,.bestCard i{width:72px;height:54px;object-fit:cover;border-radius:6px;background:#2a2b2e;display:block}
 .bestCard figcaption{font-size:11px;line-height:1.2;overflow-wrap:anywhere}
 .bestCard .best{font-size:30px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
-.bestCard .del{grid-column:1/-1;min-height:34px;font-size:13px}
+.bestCard details{grid-column:1/-1}
+.bestCard summary{min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #2e2f33;border-radius:8px}
+.lapRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #2e2f33}
+.lapRow b{font-size:20px;font-variant-numeric:tabular-nums}.lapRow.top b{color:var(--good)}
+.bestCard .del{min-height:44px;font-size:14px}.bestCard details>.del{width:100%;margin-top:10px}
+/* Symboltasten */
+.sym{display:flex;align-items:center;justify-content:center;min-height:56px}.sym svg{width:30px;height:30px}
+/* Regler reagieren nur auf den Knopf, siehe grab() */
+input[type=range]{pointer-events:none}label:has(>input[type=range]){touch-action:pan-y;user-select:none;-webkit-user-select:none}
 #photo{width:100%;max-height:25vh;object-fit:contain;border-radius:6px;background:#111}
 .swatch{display:inline-block;width:18px;height:18px;border-radius:3px;vertical-align:-3px;margin-left:8px}
 #err{background:var(--bad);border-radius:6px;padding:10px;font-weight:700}
@@ -190,7 +198,7 @@ label:has(>input[type=range]) small{font-size:15px}
       <div class="row" id="pick"><button id="sel0">Box links</button><button id="sel1">Box rechts</button></div>
       <button id="learn">Farbe des Autos antippen</button>
       <div class="row"><button id="detect"></button>
-    <button id="stdBox">Standardboxen</button><button id="torch">Licht: aus</button></div>
+    <button id="stdBox" class="sym" aria-label="Standardboxen" title="Standardboxen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/></svg></button><button id="torch" class="sym"></button></div>
       <label><small>Startlinie in der Box: <span id="lineV"></span> % von oben</small><input id="line" type="range" min="10" max="90" step="1"></label>
       <label id="gapBox"><small>Abstand in der Mitte: <span id="gapV"></span> %</small><input id="gap" type="range" min="0" max="80" step="2"></label>
     </div>
@@ -384,18 +392,30 @@ const day=ms=>!ms?'früher':new Date(ms).toLocaleString('de-DE',{day:'2-digit',m
 function groups(list){
   const m=new Map();
   for(const x of list){const k=[x.trackId,x.lane,x.dir,x.carId].join('|');if(!m.has(k))m.set(k,[]);m.get(k).push(x)}
-  return [...m.entries()].map(([k,l])=>[k,l,bestOf(l)]).filter(g=>g[2])
-    .sort((a,b)=>label(a[2],'track').localeCompare(label(b[2],'track'),'de')||a[2].t-b[2].t);
+  return [...m.entries()].map(([k,l])=>[k,l,bestOf(l)])
+    .sort((a,b)=>label(a[1][0],'track').localeCompare(label(b[1][0],'track'),'de')||(a[2]?.t??1e12)-(b[2]?.t??1e12));
 }
 function thumb(x,k){
   const photo=x[k+'Id']&&item(x[k+'Id'])?.photo;
   return el('figure',{},photo?el('img',{src:photo,alt:''}):el('i'),el('figcaption',{textContent:label(x,k)}));
 }
-function groupBox([key,list,x],canDelete){
+const openKeys=new Set();
+const LIGHT_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/><path d="M2 9h2M20 9h2M4 2l1.5 1.5M20 2l-1.5 1.5"/></svg>';
+const LIGHT_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/><path d="M3 3l18 18"/></svg>';
+function groupBox([key,list,best],canDelete){
+  const x=best||list[0];
   const box=el('div',{className:'bestCard'},thumb(x,'car'),thumb(x,'track'),
-    el('div',{},el('small',{textContent:(SIDE[x.lane]??'Spur ohne Angabe')+' · '+DIR[x.dir]}),el('div',{className:'best',textContent:fmt(x.t)})));
-  if(canDelete)box.append(el('button',{className:'del',textContent:confirmKey==='del'+key?'Wirklich?':'Löschen',
-    onclick:()=>{if(sure('del'+key))removeTimes(list)}}));
+    el('div',{},el('small',{textContent:(SIDE[x.lane]??'Spur ohne Angabe')+' · '+DIR[x.dir]}),el('div',{className:'best',textContent:best?fmt(best.t):'–'})));
+  if(!canDelete)return box;
+  const drop=(k,text,what)=>el('button',{className:'del',textContent:confirmKey===k?'Wirklich?':text,onclick:()=>{if(sure(k))removeTimes(what);else layout()}});
+  const all=el('details',{open:openKeys.has(key)},el('summary',{textContent:'Alle Zeiten ('+list.length+')'}),
+    ...list.map((y,n)=>[y,n]).sort((a,b)=>b[0].date-a[0].date).map(([y,n])=>el('div',{className:'lapRow'+(y===best?' top':'')},
+      el('b',{textContent:fmt(y.t)}),
+      el('small',{textContent:[y.date?day(y.date):'',y.standing?'Startrunde':''].filter(Boolean).join(' · ')}),
+      drop('del'+key+'#'+(y.id??n),'Löschen',[y]))),
+    drop('del'+key,'Alle löschen',list));
+  all.ontoggle=()=>all.open?openKeys.add(key):openKeys.delete(key);
+  box.append(all);
   return box;
 }
 async function removeTimes(list){
@@ -418,7 +438,7 @@ function drawTimes(){
   fillFilter($('fTrack'),'track','Alle Strecken',fTrack); fillFilter($('fCar'),'car','Alle Fahrzeuge',fCar);
   const list=times.filter(x=>(fTrack==='*'||x.trackId===fTrack)&&(fCar==='*'||x.carId===fCar));
   const best=groups(list);
-  $('groups').replaceChildren(...best.length?best.map(g=>groupBox(g,true)):[el('small',{textContent:'Noch keine Bestzeiten gespeichert.'})]);
+  $('groups').replaceChildren(...best.length?best.map(g=>groupBox(g,true)):[el('small',{textContent:'Noch keine Zeiten gespeichert.'})]);
 }
 const boxes=()=>({solos:allSolos(),duo0:isDuo?L[0].roi:duoLeft,duo1:L[1].roi,gap:S.gap,line:S.line});
 // Auswahl übernehmen: Boxen der Strecke, Farbe der Fahrzeuge
@@ -496,7 +516,7 @@ function drawGarage(){
       :[recordText(edit,'n')+' · '+recordText(edit,'r')+'. Die Boxen werden beim Schritt "Box passt" an der Strecke gespeichert.']);
     const own=edit.isNew?[]:times.filter(x=>x[kind+'Id']===edit.id);
     $('eAll').hidden=!own.length;
-    $('eTimes').replaceChildren(...own.length?groups(own).slice(0,3).map(g=>groupBox(g,false)):[]);
+    $('eTimes').replaceChildren(...own.length?groups(own).filter(g=>g[2]).slice(0,3).map(g=>groupBox(g,false)):[]);
     $('eDel').hidden=!!edit.isNew; $('eDel').textContent=confirmKey==='del'?'Wirklich?':'Löschen';
   }
 }
@@ -833,7 +853,8 @@ function layout(){
   $('torch').hidden=!stream||(step==='aim'&&!settings&&!torchable());
   $('flow').classList.toggle('aim',step==='aim'&&!settings);
   const can=torchable(); $('torch').disabled=!can; $('torch').classList.toggle('on',can&&S.torch);
-  $('torch').textContent=!can?'Licht: nicht verfügbar':S.torch?'Licht: an':'Licht: aus';
+  const lit=can&&S.torch, tl=!can?'Licht: nicht verfügbar':lit?'Licht: an':'Licht: aus';
+  $('torch').setAttribute('aria-label',tl); $('torch').title=tl; $('torch').innerHTML=lit?LIGHT_ON:LIGHT_OFF;
   $('learn').hidden=!stream||(S.detect!=='color'&&step!=='edit');
   $('settings').hidden=$('camGroup').hidden=!settings; $('m1').hidden=!two;
   $('say').textContent=S.say?'Ansage: an':'Ansage: aus'; $('say').classList.toggle('on',S.say);
@@ -1082,19 +1103,39 @@ $('stdBox').onclick=()=>{
   L.forEach(l=>l.base=null); invalidate(); save(); layout(); if(stream)draw();
 };
 $('line').value=$('lineV').textContent=S.line;
-$('line').oninput=e=>{S.line=+e.target.value;$('lineV').textContent=S.line;save();if(stream)draw()};
+$('line').oninput=e=>{S.line=+e.target.value;$('lineV').textContent=S.line;if(stream)draw()};
+$('line').onchange=save;
 $('gap').value=S.gap; $('gapV').textContent=S.gap;
 $('gap').oninput=e=>{
   S.gap=+e.target.value; $('gapV').textContent=S.gap; useBoxes(true);
-  L[0].roi=half(false); L[1].roi=half(true); L.forEach(l=>l.base=null); invalidate(); save(); layout(); if(stream)draw();
+  L[0].roi=half(false); L[1].roi=half(true); if(stream)draw();
 };
+$('gap').onchange=()=>{L.forEach(l=>l.base=null); invalidate(); save(); layout()};
 for(const k of ['thr','tol','min','vol','pen']){
   $(k).value=S[k]; $(k+'V').textContent=S[k];
   $(k).oninput=e=>{S[k]=+e.target.value;$(k+'V').textContent=S[k];
     if(k==='vol'&&master)master.gain.value=S.vol/100;
-    if(k==='tol'){L.forEach(l=>l.base=null);invalidate();layout()}
-    save();mark()};
+    mark()};
+  $(k).onchange=()=>{if(k==='tol'){L.forEach(l=>l.base=null);invalidate();layout()} save()};
 }
+function grab(input){
+  const area=input.parentElement; let off=null, start;
+  const geo=()=>{const r=input.getBoundingClientRect(), f=(input.value-input.min)/(input.max-input.min);
+    return {x:r.left+20+f*(r.width-40), y:r.top+r.height/2, left:r.left+20, span:r.width-40}};
+  area.addEventListener('pointerdown',e=>{
+    const g=geo(); if(Math.abs(e.clientX-g.x)>32||Math.abs(e.clientY-g.y)>32)return;
+    e.preventDefault(); off=e.clientX-g.x; start=input.value; area.setPointerCapture(e.pointerId);
+  });
+  area.addEventListener('pointermove',e=>{
+    if(off===null)return;
+    const g=geo(), min=+input.min, step=+input.step||1, f=Math.min(1,Math.max(0,(e.clientX-off-g.left)/g.span));
+    const val=String(+(min+Math.round(f*(input.max-min)/step)*step).toFixed(2));
+    if(val!==input.value){input.value=val; input.dispatchEvent(new Event('input'))}
+  });
+  const end=()=>{if(off===null)return; off=null; if(input.value!==start)input.dispatchEvent(new Event('change'))};
+  area.addEventListener('pointerup',end); area.addEventListener('pointercancel',end);
+}
+document.querySelectorAll('input[type=range]').forEach(grab);
 function stopLearn(){learning=false;$('learn').classList.remove('on');$('learn').textContent='Farbe des Autos antippen'}
 $('go').onclick=primary;
 $('back').onclick=back;
