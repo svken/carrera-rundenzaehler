@@ -107,6 +107,7 @@ tr.best td{color:var(--good);font-weight:700}
       <div class="stepper" id="st-rounds"><button data-k="rounds" data-d="-1" aria-label="Runden weniger">−</button><div><b id="v-rounds"></b><small>Runden</small></div><button data-k="rounds" data-d="1" aria-label="Runden mehr">+</button></div><div class="stepper" id="st-dur"><button data-k="dur" data-d="-1" aria-label="Minuten weniger">−</button><div><b id="v-dur"></b><small>Minuten</small></div><button data-k="dur" data-d="1" aria-label="Minuten mehr">+</button></div><div class="stepper" id="st-block"><button data-k="block" data-d="-1" aria-label="Runden pro Block weniger">−</button><div><b id="v-block"></b><small>Runden pro Block</small></div><button data-k="block" data-d="1" aria-label="Runden pro Block mehr">+</button></div><div class="stepper" id="st-lives"><button data-k="lives" data-d="-1" aria-label="Leben weniger">−</button><div><b id="v-lives"></b><small>Leben</small></div><button data-k="lives" data-d="1" aria-label="Leben mehr">+</button></div><div class="stepper" id="st-target"><button data-k="target" data-d="-1" aria-label="Zielzeit in Sekunden weniger">−</button><div><b id="v-target"></b><small>Zielzeit in Sekunden</small></div><button data-k="target" data-d="1" aria-label="Zielzeit in Sekunden mehr">+</button></div><div class="stepper" id="st-krounds"><button data-k="krounds" data-d="-1" aria-label="Gewertete Runden weniger">−</button><div><b id="v-krounds"></b><small>Gewertete Runden</small></div><button data-k="krounds" data-d="1" aria-label="Gewertete Runden mehr">+</button></div>
     </div>
     <div class="row" id="pick"><button id="sel0">Box links</button><button id="sel1">Box rechts</button></div>
+    <button id="stdBox">Standardboxen</button>
     <label id="gapBox"><small>Abstand in der Mitte: <span id="gapV"></span> %</small><input id="gap" type="range" min="0" max="80" step="2"></label>
     <div id="cards" class="row"><div class="card l0"><small></small><b></b><small></small></div><div class="card l1"><small></small><b></b><small></small></div></div>
     <div class="load" hidden><i></i></div>
@@ -114,7 +115,7 @@ tr.best td{color:var(--good);font-weight:700}
     <button id="learn">Farbe des Autos antippen</button>
     <div class="row" id="runRow"><button id="showBoard">Großanzeige</button><button id="cam"></button></div>
     <div id="settings">
-      <div class="row"><button id="musicBtn"></button><button id="say"></button><button id="camPower"></button></div>
+      <div class="row"><button id="say"></button><button id="camPower"></button></div>
       <div>
         <small id="stat">Farbe in der Box (Strich = Auslöseschwelle)</small>
         <div class="meter"><div class="fill"></div><div class="mark"></div></div>
@@ -144,7 +145,7 @@ tr.best td{color:var(--good);font-weight:700}
 </div>
 <script>
 const $=id=>document.getElementById(id), v=$('v'), ov=$('ov'), g=ov.getContext('2d');
-let S={thr:4,tol:16,min:2,hue:22,roi:{x:.38,y:.15,w:.24,h:.7},two:false,camOff:false,gap:0,duo0:null,say:true,music:true,vol:150,rounds:10,pen:3,mode:'tt',hue2:22,roi2:null,dur:2,block:3,lives:3,target:4,krounds:10};
+let S={thr:4,tol:16,min:2,hue:22,roi:{x:.38,y:.15,w:.24,h:.7},two:false,camOff:false,gap:0,duo0:null,say:true,vol:150,rounds:10,pen:3,mode:'tt',hue2:22,roi2:null,dur:2,block:3,lives:3,target:4,krounds:10};
 let saved=[[],[]];
 try{Object.assign(S,JSON.parse(localStorage.getItem('lap.set')||'{}'));
   saved=[JSON.parse(localStorage.getItem('lap.laps')||'[]'),JSON.parse(localStorage.getItem('lap.laps2')||'[]')]}catch{}
@@ -204,7 +205,7 @@ function sound(){
       master=audio.createGain(); master.connect(comp).connect(audio.destination);
       // iOS: Sprachausgabe einmal direkt aus einem Tipp heraus anstoßen
       tts?.speak(new SpeechSynthesisUtterance(''));
-      for(const k of ['start','fanfare','music'])
+      for(const k of ['start','fanfare'])
         fetch(`audio/${k}.mp3`).then(r=>r.arrayBuffer()).then(b=>audio.decodeAudioData(b)).then(b=>clips[k]=b).catch(()=>{});
     }
     audio.resume(); master.gain.value=S.vol/100;
@@ -529,9 +530,9 @@ function layout(){
   for(const k in LIMITS){$('st-'+k).hidden=!PARAMS[S.mode].includes(k);$('v-'+k).textContent=k==='target'?S[k].toFixed(1):S[k]}
   $('pick').hidden=$('gapBox').hidden=!(two&&(settings||step==='aim'));
   [0,1].forEach(i=>$('sel'+i).classList.toggle('on',i===sel));
+  $('stdBox').hidden=!(settings||step==='aim');
   $('learn').hidden=!(stream&&(settings||step==='aim'));
   $('settings').hidden=!settings; $('m1').hidden=!two;
-  $('musicBtn').textContent=S.music?'Musik: an':'Musik: aus'; $('musicBtn').classList.toggle('on',S.music);
   $('say').textContent=S.say?'Ansage: an':'Ansage: aus'; $('say').classList.toggle('on',S.say);
   $('camPower').textContent=stream?'Kamera aus':'Kamera an';
   $('runRow').hidden=!running; $('cam').textContent=S.camOff?'Kamera zeigen':'Kamera ausblenden';
@@ -683,6 +684,11 @@ document.querySelectorAll('.stepper button').forEach(b=>b.onclick=()=>{
   const k=b.dataset.k,[lo,hi,d]=LIMITS[k];
   S[k]=Math.round(Math.min(hi,Math.max(lo,S[k]+d*+b.dataset.d))*10)/10; save(); layout();
 });
+$('stdBox').onclick=()=>{
+  if(count()>1){useBoxes(true);S.gap=0;$('gap').value=0;$('gapV').textContent=0;L[0].roi=half(false);L[1].roi=half(true)}
+  else{useBoxes(false);L[0].roi={x:.38,y:.15,w:.24,h:.7}}
+  L.forEach(l=>l.base=null); invalidate(); save(); layout(); if(stream)draw();
+};
 $('gap').value=S.gap; $('gapV').textContent=S.gap;
 $('gap').oninput=e=>{
   S.gap=+e.target.value; $('gapV').textContent=S.gap; useBoxes(true);
@@ -703,26 +709,6 @@ $('bB').onclick=()=>{if(step==='place')return back();if(run.phase==='end'){if(!l
 $('showBoard').onclick=()=>{board=true;document.documentElement.requestFullscreen?.().catch(()=>{});layout()};
 $('learn').onclick=()=>{if(learning)return stopLearn();learning=true;$('learn').classList.add('on');$('learn').textContent='Jetzt auf das Auto im Kamerabild tippen'};
 $('reset').onclick=()=>{if(!sure('reset'))return;L.forEach(l=>l.laps=[]);save();layout()};
-$('musicBtn').onclick=()=>{S.music=!S.music;save();layout();music()};
-
-// ---------- Musik: läuft in Schleife, solange kein Lauf aktiv ist ----------
-let track=null, trackGain=null;
-function music(){
-  const c=clips.music; if(!audio||!c)return;
-  const after=run?.phase==='end'&&performance.now()-run.endAt<2300; // erst nach der Fanfare
-  const want=S.music&&!document.hidden&&(!run||run.phase==='end')&&!after;
-  if(want&&!track){
-    trackGain=audio.createGain(); trackGain.gain.value=0; trackGain.connect(master);
-    track=audio.createBufferSource(); track.buffer=c; track.loop=true; track.loopStart=.025; track.loopEnd=c.duration;
-    track.connect(trackGain); track.start(0,.025);
-  }
-  // leiser, während eine Ansage spricht
-  if(want)trackGain.gain.setTargetAtTime(tts?.speaking?.1:.35,audio.currentTime,.15);
-  else if(track){trackGain.gain.setTargetAtTime(0,audio.currentTime,.08);track.stop(audio.currentTime+.35);track=null}
-}
-setInterval(music,100);
-// Browser erlauben Ton erst nach dem ersten Tipp
-document.addEventListener('click',()=>sound(),{capture:true});
 $('say').onclick=()=>{S.say=!S.say;if(!S.say)hush();save();layout()};
 $('test').onclick=()=>{sound();setTimeout(()=>{beep(880);speak(['3','k','42'])},300)};
 $('cam').onclick=()=>{S.camOff=!S.camOff;save();layout()};
