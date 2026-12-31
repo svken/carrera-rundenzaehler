@@ -108,6 +108,7 @@ tr.best td{color:var(--good);font-weight:700}
     </div>
     <div class="row" id="pick"><button id="sel0">Box links</button><button id="sel1">Box rechts</button></div>
     <button id="stdBox">Standardboxen</button>
+    <button id="torch">Licht: aus</button>
     <label id="gapBox"><small>Abstand in der Mitte: <span id="gapV"></span> %</small><input id="gap" type="range" min="0" max="80" step="2"></label>
     <div id="cards" class="row"><div class="card l0"><small></small><b></b><small></small></div><div class="card l1"><small></small><b></b><small></small></div></div>
     <div class="load" hidden><i></i></div>
@@ -145,7 +146,7 @@ tr.best td{color:var(--good);font-weight:700}
 </div>
 <script>
 const $=id=>document.getElementById(id), v=$('v'), ov=$('ov'), g=ov.getContext('2d');
-let S={thr:4,tol:16,min:2,hue:22,roi:{x:.38,y:.15,w:.24,h:.7},two:false,camOff:false,gap:0,duo0:null,say:true,vol:150,rounds:10,pen:3,mode:'tt',hue2:22,roi2:null,dur:2,block:3,lives:3,target:4,krounds:10};
+let S={thr:4,tol:16,min:2,hue:22,roi:{x:.38,y:.15,w:.24,h:.7},two:false,camOff:false,gap:0,duo0:null,say:true,torch:false,vol:150,rounds:10,pen:3,mode:'tt',hue2:22,roi2:null,dur:2,block:3,lives:3,target:4,krounds:10};
 let saved=[[],[]];
 try{Object.assign(S,JSON.parse(localStorage.getItem('lap.set')||'{}'));
   saved=[JSON.parse(localStorage.getItem('lap.laps')||'[]'),JSON.parse(localStorage.getItem('lap.laps2')||'[]')]}catch{}
@@ -195,7 +196,7 @@ function hsv(r,gr,b){
   if(d){h=mx===r?((gr-b)/d)%6:mx===gr?(b-r)/d+2:(r-gr)/d+4; h*=60; if(h<0)h+=360}
   return [h, mx?d/mx:0, mx/255];
 }
-const hit=(hue,h,s,val)=>{let d=Math.abs(h-hue);d=Math.min(d,360-d);return d<=S.tol&&s>.45&&val>.25};
+const hit=(hue,h,s,val,min)=>{let d=Math.abs(h-hue);d=Math.min(d,360-d);return d<=S.tol&&s>(min?min[0]:.45)&&val>(min?min[1]:.25)};
 
 function sound(){
   try{
@@ -531,6 +532,9 @@ function layout(){
   $('pick').hidden=$('gapBox').hidden=!(two&&(settings||step==='aim'));
   [0,1].forEach(i=>$('sel'+i).classList.toggle('on',i===sel));
   $('stdBox').hidden=!(settings||step==='aim');
+  $('torch').hidden=!(stream&&(settings||step==='aim'));
+  const can=torchable(); $('torch').disabled=!can; $('torch').classList.toggle('on',can&&S.torch);
+  $('torch').textContent=!can?'Licht: von diesem Gerät nicht unterstützt':S.torch?'Licht: an':'Licht: aus';
   $('learn').hidden=!(stream&&(settings||step==='aim'));
   $('settings').hidden=!settings; $('m1').hidden=!two;
   $('say').textContent=S.say?'Ansage: an':'Ansage: aus'; $('say').classList.toggle('on',S.say);
@@ -614,7 +618,7 @@ function analyse(i,t){
   const w=work.getContext('2d',{willReadFrequently:true});
   w.drawImage(v,sx,sy,sw,sh,0,0,W,H);
   const d=w.getImageData(0,0,W,H).data; let n=0;
-  for(let p=0;p<d.length;p+=4){const c=hsv(d[p],d[p+1],d[p+2]); if(hit(l.hue,...c))n++}
+  for(let p=0;p<d.length;p+=4){const c=hsv(d[p],d[p+1],d[p+2]); if(hit(l.hue,...c,S['min'+i]))n++}
   const pct=n/(W*H)*100;
   // base = dauerhaft farbige Dinge in der Zone (Deko, Randsteine), wird abgezogen
   if(l.base==null)l.base=pct;
@@ -650,7 +654,7 @@ const next=()=>v.requestVideoFrameCallback?v.requestVideoFrameCallback(frame):re
 
 // ---------- Kamera ----------
 async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch{}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){wake();v.play().catch(()=>{})}else if(document.hidden){
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){wake();v.play().catch(()=>{});applyTorch()}else if(document.hidden){
   // Ergebnis und Zwischenstand bleiben stehen, neu gemessen wird erst beim nächsten Start
   if(run){stale=true;if(run.phase!=='end')interrupt();else layout()}
   else{invalidate();layout()}
@@ -665,7 +669,7 @@ async function startCam(){
   sound(); // Ton per Tipp freischalten (iOS)
   try{
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
-    v.srcObject=stream; await v.play();
+    v.srcObject=stream; await v.play(); await applyTorch();
     $('msg').textContent=''; L.forEach(l=>l.cal=null); restart(); prevT=0; fps=30; wake(); layout(); next();
   }catch(e){
     stream?.getTracks().forEach(t=>t.stop()); stream=null; v.srcObject=null;
@@ -684,6 +688,13 @@ document.querySelectorAll('.stepper button').forEach(b=>b.onclick=()=>{
   const k=b.dataset.k,[lo,hi,d]=LIMITS[k];
   S[k]=Math.round(Math.min(hi,Math.max(lo,S[k]+d*+b.dataset.d))*10)/10; save(); layout();
 });
+const torchable=()=>!!stream?.getVideoTracks()[0]?.getCapabilities?.().torch;
+async function applyTorch(){
+  if(!torchable())return;
+  try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:S.torch}]})}catch{}
+}
+// anderes Licht = andere Messung, daher neu messen
+$('torch').onclick=async()=>{S.torch=!S.torch;save();await applyTorch();L.forEach(l=>l.base=null);invalidate();layout()};
 $('stdBox').onclick=()=>{
   if(count()>1){useBoxes(true);S.gap=0;$('gap').value=0;$('gapV').textContent=0;L[0].roi=half(false);L[1].roi=half(true)}
   else{useBoxes(false);L[0].roi={x:.38,y:.15,w:.24,h:.7}}
@@ -723,9 +734,9 @@ ov.onpointerdown=e=>{
     const x=c.getContext('2d');x.drawImage(v,p.x*v.videoWidth-4,p.y*v.videoHeight-4,9,9,0,0,9,9);
     const d=x.getImageData(0,0,9,9).data;let r=0,gr=0,b=0;
     for(let i=0;i<d.length;i+=4){r+=d[i];gr+=d[i+1];b+=d[i+2]}
-    const [h,s]=hsv(r/81,gr/81,b/81);
+    const [h,s,val]=hsv(r/81,gr/81,b/81);
     if(s<.35){$('learn').textContent='Zu blass, nochmal tippen';return}
-    L[sel].hue=h;L[sel].base=null;save();stopLearn();invalidate();layout();return;
+    L[sel].hue=h;L[sel].base=null;S['min'+sel]=[Math.max(.45,Math.min(.7,s*.7)),Math.max(.25,Math.min(.5,val*.5))];save();stopLearn();invalidate();layout();return;
   }
   drag=p;ov.setPointerCapture(e.pointerId);
 };
