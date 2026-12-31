@@ -107,6 +107,7 @@ tr.best td{color:var(--good);font-weight:700}
       <div class="stepper" id="st-rounds"><button data-k="rounds" data-d="-1" aria-label="Runden weniger">−</button><div><b id="v-rounds"></b><small>Runden</small></div><button data-k="rounds" data-d="1" aria-label="Runden mehr">+</button></div><div class="stepper" id="st-dur"><button data-k="dur" data-d="-1" aria-label="Minuten weniger">−</button><div><b id="v-dur"></b><small>Minuten</small></div><button data-k="dur" data-d="1" aria-label="Minuten mehr">+</button></div><div class="stepper" id="st-block"><button data-k="block" data-d="-1" aria-label="Runden pro Block weniger">−</button><div><b id="v-block"></b><small>Runden pro Block</small></div><button data-k="block" data-d="1" aria-label="Runden pro Block mehr">+</button></div><div class="stepper" id="st-lives"><button data-k="lives" data-d="-1" aria-label="Leben weniger">−</button><div><b id="v-lives"></b><small>Leben</small></div><button data-k="lives" data-d="1" aria-label="Leben mehr">+</button></div><div class="stepper" id="st-target"><button data-k="target" data-d="-1" aria-label="Zielzeit in Sekunden weniger">−</button><div><b id="v-target"></b><small>Zielzeit in Sekunden</small></div><button data-k="target" data-d="1" aria-label="Zielzeit in Sekunden mehr">+</button></div><div class="stepper" id="st-krounds"><button data-k="krounds" data-d="-1" aria-label="Gewertete Runden weniger">−</button><div><b id="v-krounds"></b><small>Gewertete Runden</small></div><button data-k="krounds" data-d="1" aria-label="Gewertete Runden mehr">+</button></div>
     </div>
     <div class="row" id="pick"><button id="sel0">Box links</button><button id="sel1">Box rechts</button></div>
+    <label id="gapBox"><small>Abstand in der Mitte: <span id="gapV"></span> %</small><input id="gap" type="range" min="0" max="80" step="2"></label>
     <div id="cards" class="row"><div class="card l0"><small></small><b></b><small></small></div><div class="card l1"><small></small><b></b><small></small></div></div>
     <div class="load" hidden><i></i></div>
     <button id="go" class="primary"></button>
@@ -143,7 +144,7 @@ tr.best td{color:var(--good);font-weight:700}
 </div>
 <script>
 const $=id=>document.getElementById(id), v=$('v'), ov=$('ov'), g=ov.getContext('2d');
-let S={thr:4,tol:16,min:2,hue:22,roi:{x:.38,y:.15,w:.24,h:.7},two:false,camOff:false,say:true,music:true,vol:150,rounds:10,pen:3,mode:'tt',hue2:22,roi2:null,dur:2,block:3,lives:3,target:4,krounds:10};
+let S={thr:4,tol:16,min:2,hue:22,roi:{x:.38,y:.15,w:.24,h:.7},two:false,camOff:false,gap:0,duo0:null,say:true,music:true,vol:150,rounds:10,pen:3,mode:'tt',hue2:22,roi2:null,dur:2,block:3,lives:3,target:4,krounds:10};
 let saved=[[],[]];
 try{Object.assign(S,JSON.parse(localStorage.getItem('lap.set')||'{}'));
   saved=[JSON.parse(localStorage.getItem('lap.laps')||'[]'),JSON.parse(localStorage.getItem('lap.laps2')||'[]')]}catch{}
@@ -153,7 +154,16 @@ const fresh=()=>({lastPass:null,lastWall:0,armed:true,base:null,clear:0});
 const L=[0,1].map(i=>({...fresh(),laps:saved[i],rlaps:[],cal:null,sig:0,roi:i?S.roi2:S.roi,hue:i?S.hue2:S.hue,work:document.createElement('canvas')}));
 const count=()=>S.mode==='elim'||S.two?2:1;
 const lanes=()=>L.slice(0,count());
-const save=()=>{try{[S.roi,S.roi2,S.hue,S.hue2]=[L[0].roi,L[1].roi,L[0].hue,L[1].hue];
+// Ein Auto: eigene Box. Zwei Autos: standardmäßig linke und rechte Bildhälfte, in der Mitte auseinanderschiebbar
+const half=right=>{const w=(1-S.gap/100)/2;return{x:right?1-w:0,y:0,w,h:1}};
+let isDuo=false, soloRoi=L[0].roi, duoLeft=S.duo0||half(false);
+L[1].roi=(S.duo0&&S.roi2)||half(true);
+function useBoxes(duo){
+  if(duo===isDuo)return;
+  if(duo){soloRoi=L[0].roi;L[0].roi=duoLeft}else{duoLeft=L[0].roi;L[0].roi=soloRoi}
+  isDuo=duo; L[0].base=L[0].cal=null;
+}
+const save=()=>{try{[S.roi,S.duo0,S.roi2,S.hue,S.hue2]=[isDuo?soloRoi:L[0].roi,isDuo?L[0].roi:duoLeft,L[1].roi,L[0].hue,L[1].hue];
   localStorage.setItem('lap.set',JSON.stringify(S));localStorage.setItem('lap.laps',JSON.stringify(L[0].laps));localStorage.setItem('lap.laps2',JSON.stringify(L[1].laps))}catch{}};
 // step: home | params | aim | empty | cal | place | run
 let step='home', settings=false, board=false, run=null, calT=0, since=null, ready=false;
@@ -496,7 +506,7 @@ function button(){
   b.disabled=!settings&&(step==='cal'||(step==='place'&&!ready)||(step==='run'&&locked()));
 }
 function layout(){
-  if(count()>1&&!L[1].roi){L[0].roi={x:.14,y:.15,w:.24,h:.7};L[1].roi={x:.62,y:.15,w:.24,h:.7}}
+  useBoxes(count()>1);
   if(count()<2)sel=0;
   const home=step==='home'&&!settings, running=step==='run'&&!settings, two=count()>1;
   $('home').hidden=!home; $('flow').hidden=home; $('board').hidden=!((running||(step==='place'&&!settings))&&board);
@@ -515,7 +525,7 @@ function layout(){
   $('lanes').hidden=S.mode==='elim';
   document.querySelectorAll('#lanes button').forEach(b=>b.classList.toggle('on',!!+b.dataset.two===S.two));
   for(const k in LIMITS){$('st-'+k).hidden=!PARAMS[S.mode].includes(k);$('v-'+k).textContent=k==='target'?S[k].toFixed(1):S[k]}
-  $('pick').hidden=!(two&&(settings||step==='aim'));
+  $('pick').hidden=$('gapBox').hidden=!(two&&(settings||step==='aim'));
   [0,1].forEach(i=>$('sel'+i).classList.toggle('on',i===sel));
   $('learn').hidden=!(stream&&(settings||step==='aim'));
   $('settings').hidden=!settings; $('m1').hidden=!two;
@@ -671,6 +681,11 @@ document.querySelectorAll('.stepper button').forEach(b=>b.onclick=()=>{
   const k=b.dataset.k,[lo,hi,d]=LIMITS[k];
   S[k]=Math.round(Math.min(hi,Math.max(lo,S[k]+d*+b.dataset.d))*10)/10; save(); layout();
 });
+$('gap').value=S.gap; $('gapV').textContent=S.gap;
+$('gap').oninput=e=>{
+  S.gap=+e.target.value; $('gapV').textContent=S.gap; useBoxes(true);
+  L[0].roi=half(false); L[1].roi=half(true); L.forEach(l=>l.base=null); invalidate(); save(); layout(); if(stream)draw();
+};
 for(const k of ['thr','tol','min','vol','pen']){
   $(k).value=S[k]; $(k+'V').textContent=S[k];
   $(k).oninput=e=>{S[k]=+e.target.value;$(k+'V').textContent=S[k];
